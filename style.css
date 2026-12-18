@@ -114,35 +114,7 @@ body.loaded .intro-text p { opacity: 1; }
 body.loaded .intro-text .line { opacity: 1; }
 
 /* ============ ANA ============ */
-/* Hero, gülün göbeğindeki bordo ile birebir aynı renkten başlar → kesintisiz geçiş */
-.hero {
-  min-height: 110vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center; position: relative; padding: 0 6vw;
-  background:
-    linear-gradient(180deg, #5c1226 0%, #3a0b18 22%, rgba(11, 3, 6, 0) 70%),
-    radial-gradient(ellipse at 50% 115%, rgba(107, 20, 40, .55), transparent 60%);
-}
-.eyebrow { letter-spacing: .6em; text-transform: uppercase; font-size: .8rem; color: var(--blush); opacity: 0; transition: opacity 2s .2s; }
-.hero.in .eyebrow { opacity: .7; }
-
-.split {
-  font-weight: 300; font-size: clamp(4.2rem, 15vw, 13rem); line-height: 1; letter-spacing: -.02em;
-  overflow: hidden; padding: .05em .05em .12em; margin-top: .3rem;
-}
-.split .ch {
-  display: inline-block; white-space: pre;
-  transform: translateY(115%) rotate(10deg); opacity: 0;
-  transition: transform 1.4s var(--ease), opacity 1.4s var(--ease);
-  transition-delay: calc(var(--i) * 70ms + .3s);
-}
-.split .ch.it { font-style: italic; color: var(--blush); }
-.hero.in .split .ch { transform: none; opacity: 1; }
-
-.sub { font-size: clamp(1.2rem, 2.2vw, 1.7rem); font-style: italic; color: rgba(243, 230, 223, .7); margin-top: 1rem; }
-
-.scroll-hint { position: absolute; bottom: 6vh; display: flex; flex-direction: column; align-items: center; gap: .8rem; }
-.scroll-hint span { width: 1px; height: 60px; background: linear-gradient(var(--blush), transparent); animation: drip 2.4s var(--ease-io) infinite; transform-origin: top; }
-.scroll-hint small { letter-spacing: .4em; text-transform: uppercase; font-size: .65rem; opacity: .5; }
+.eyebrow { letter-spacing: .6em; text-transform: uppercase; font-size: .8rem; color: var(--blush); }
 @keyframes drip { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
 
 /* Kayık hikâyesi */
@@ -192,69 +164,6 @@ body.loaded .intro-text .line { opacity: 1; }
   font-family: 'Pinyon Script', cursive; font-weight: 400; font-size: clamp(2.8rem, 7vw, 5.6rem);
   color: #fff1e4; text-shadow: 0 0 40px rgba(255, 150, 90, .7), 0 2px 20px rgba(60, 10, 20, .8);
 }
-
-/* Yukarı süzülen metinler */
-.up { opacity: 0; transform: translateY(40px); transition: opacity 1.3s var(--ease), transform 1.3s var(--ease); transition-delay: var(--d, 0s); }
-.in .up, .up.in { opacity: 1; transform: none; }
-.hero .sub { --d: 1.2s; }
-.hero .scroll-hint { --d: 1.8s; }
-
-/* Bölümler */
-.chapter {
-  min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; gap: 7vw; align-items: center;
-  padding: 14vh 9vw; position: relative;
-}
-.chapter.rev .frame { order: 2; }
-
-.frame {
-  position: relative; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 2px;
-  clip-path: inset(100% 0 0 0); transition: clip-path 1.8s var(--ease-io);
-}
-.frame.in { clip-path: inset(0 0 0 0); }
-.frame::after {
-  content: ''; position: absolute; inset: 16px; border: 1px solid rgba(217, 165, 174, .18); pointer-events: none;
-}
-.frame .par { position: absolute; inset: -14% 0; will-change: transform; }
-.img {
-  position: absolute; inset: 0;
-  background-image: var(--img), radial-gradient(ellipse at 30% 20%, var(--wine-700), transparent 60%), linear-gradient(165deg, var(--wine-800), var(--wine-950) 75%);
-  background-size: cover; background-position: center;
-  display: grid; place-items: center;
-}
-.frame .img { transform: scale(1.3); transition: transform 2.4s var(--ease); }
-.frame.in .img { transform: scale(1); }
-.ph { font-style: italic; font-size: 1.2rem; letter-spacing: .2em; color: rgba(217, 165, 174, .35); }
-
-.text .num { display: block; font-style: italic; font-size: 1.6rem; color: var(--wine-500); letter-spacing: .2em; }
-.text h3 { font-weight: 300; font-size: clamp(2.6rem, 5vw, 4.8rem); line-height: 1.05; margin: .6rem 0 1.6rem; --d: .15s; }
-.text p { font-size: clamp(1.15rem, 1.6vw, 1.45rem); line-height: 1.75; color: rgba(243, 230, 223, .72); max-width: 32ch; --d: .3s; }
-
-/* Kayan yazı bandı */
-.marquee { overflow: hidden; padding: 6vh 0; border-top: 1px solid rgba(217, 165, 174, .08); border-bottom: 1px solid rgba(217, 165, 174, .08); }
-.mq-track { display: flex; width: max-content; animation: mq 38s linear infinite; }
-.mq-track span {
-  font-size: clamp(3.5rem, 9vw, 8.5rem); font-weight: 300; font-style: italic; white-space: nowrap;
-  color: transparent; -webkit-text-stroke: 1px rgba(217, 165, 174, .38); padding-right: .3em;
-}
-.mq-track em { color: var(--wine-500); -webkit-text-stroke: 0; font-style: normal; font-size: .5em; vertical-align: middle; }
-@keyframes mq { to { transform: translateX(-50%); } }
-
-/* Yatay galeri */
-.hscroll { position: relative; }
-.hscroll .sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; display: flex; align-items: center; }
-.hs-title {
-  position: absolute; top: 9vh; left: 9vw; font-weight: 300; font-style: italic;
-  font-size: clamp(2rem, 4vw, 3.4rem); color: var(--blush);
-}
-.track { display: flex; gap: 6vw; padding: 0 9vw 0 40vw; will-change: transform; align-items: center; }
-.card { flex: 0 0 auto; width: min(30vw, 380px); transition: transform .3s linear; }
-.card:nth-child(even) { margin-top: 14vh; }
-.card .img { position: relative; aspect-ratio: 3 / 4; inset: auto; overflow: hidden; transition: filter .8s; filter: saturate(.9) brightness(.85); }
-.card:hover .img { filter: saturate(1.1) brightness(1); }
-.card figcaption { margin-top: 1rem; font-size: 1.2rem; font-style: italic; color: rgba(243, 230, 223, .7); }
-.card figcaption b { font-style: normal; font-weight: 400; color: var(--wine-500); margin-right: .6em; letter-spacing: .1em; }
-.hs-bar { position: absolute; bottom: 8vh; left: 9vw; right: 9vw; height: 1px; background: rgba(217, 165, 174, .12); }
-.hs-bar span { display: block; height: 100%; background: var(--blush); transform-origin: left; transform: scaleX(0); }
 
 /* Alıntı */
 .quote { min-height: 130vh; display: grid; place-items: center; padding: 0 10vw; }
@@ -423,34 +332,58 @@ body.needs-tap .tap-hint { opacity: 1; transform: translate(-50%, 0); }
   50% { text-shadow: 0 3px 6px rgba(0,0,0,.95), 0 0 2px rgba(0,0,0,.9), 0 0 30px rgba(255,190,70,1), 0 0 90px rgba(255,90,10,.9); }
 }
 
-/* ============ MASAL ============ */
-.tale { padding: 22vh 8vw 18vh; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.tale-head { margin-bottom: 9vh; opacity: 0; transform: translateY(30px); transition: opacity 1.6s var(--ease), transform 1.6s var(--ease); }
-.tale-head.in { opacity: 1; transform: none; }
-.tale-eyebrow { letter-spacing: .6em; text-transform: uppercase; font-size: .78rem; color: var(--blush); opacity: .75; }
-.tale-head h3 { font-weight: 300; font-size: clamp(2.6rem, 6vw, 5.4rem); line-height: 1.05; margin-top: .8rem; }
-.tale-head h3 em { font-style: italic; color: var(--blush); }
-.tale-body { max-width: 34ch; display: flex; flex-direction: column; gap: 9vh; }
-.tl {
-  font-size: clamp(1.35rem, 2.4vw, 2rem); line-height: 1.6; font-weight: 300; color: rgba(243, 230, 223, .85);
-  opacity: 0; transform: translateY(40px); filter: blur(8px);
-  transition: opacity 1.6s var(--ease), transform 1.6s var(--ease), filter 1.6s var(--ease);
-}
-.tl.in { opacity: 1; transform: none; filter: none; }
-.tl:first-child::first-letter {
-  font-family: 'Pinyon Script', cursive; font-size: 2.6em; color: var(--blush); float: left; line-height: .9; margin: .05em .12em 0 0;
-}
-.tl.last { font-style: italic; color: var(--blush); }
-
 /* ============ MOBİL ============ */
-@media (max-width: 800px) {
-  .chapter { grid-template-columns: 1fr; gap: 6vh; padding: 12vh 8vw; }
-  .chapter.rev .frame { order: 0; }
-  .card { width: 68vw; }
-  .track { padding-left: 15vw; }
+html { -webkit-text-size-adjust: 100%; }
+/* adres çubuğu gizlenince sahne zıplamasın: küçük görünüm yüksekliği */
+.stage, .sticky-sea, .love-stage { height: 100vh; height: 100svh; }
+.finale { min-height: 100vh; min-height: 100svh; }
+
+@media (max-width: 800px), (pointer: coarse) {
+  .grain { inset: 0; animation: none; opacity: .05; }
   .progress { display: none; }
+  #intro { height: 400vh; }
+  #love { height: 380vh; }
+  #story { height: 1500vh; }
+  .quote { min-height: 110vh; padding: 0 7vw; }
+}
+
+@media (max-width: 800px) {
+  /* açılış jeneriği */
+  #splash::before, #splash::after { height: 8vh; }
+  .sp-name { font-size: clamp(1.5rem, 8.2vw, 3rem); }
+  .sp-kicker { font-size: 1rem; letter-spacing: .12em; }
+  .sp-rule { width: 72vw; }
+  .sp-song { letter-spacing: .22em; font-size: .62rem; }
+  .tap-hint { font-size: .78rem; width: max-content; max-width: 90vw; text-align: center; bottom: calc(22px + env(safe-area-inset-bottom)); }
+  .mute { left: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); width: 40px; height: 40px; padding-bottom: 11px; }
+
+  /* gül */
+  .intro-text { bottom: calc(4vh + env(safe-area-inset-bottom)); }
+
+  /* sen hep gül diye → alev */
+  .love-a h2 { font-size: clamp(2.8rem, 14vw, 4.6rem); }
+  .love-b { font-size: 1.15rem; }
+  .love-text.hot { padding-top: 14vh; }
+  .love-c { font-size: clamp(1.5rem, 7.4vw, 2.4rem); letter-spacing: .08em; }
+  .love-d { font-size: clamp(2.5rem, 12.5vw, 4.4rem); }
+
+  /* kayık hikâyesi */
+  .story-head { top: 5vh; left: 6vw; font-size: .78rem; gap: .6rem; letter-spacing: .22em; }
+  .story-head::before { width: 22px; }
+  .beat { top: 11vh; left: 6vw; right: 6vw; max-width: none; font-size: clamp(1.3rem, 5.6vw, 1.8rem); }
+  .beat.deep { top: 40vh; }
+  .beat.final { bottom: 11vh; }
+  .beat.final h2 { font-size: clamp(2.4rem, 12vw, 3.6rem); }
+  .beat.final small { font-size: .62rem; letter-spacing: .3em; padding: 0 6vw; }
+  .story-nav { gap: 20px; bottom: calc(2.4vh + env(safe-area-inset-bottom)); }
+  .story-nav i:not(:last-child)::after { width: 14px; }
+
+  /* sonsuza dek */
+  .rose-still { width: 78vw; }
+  .finale h2 { font-size: clamp(3rem, 15vw, 5rem); }
+  .finale p { letter-spacing: .2em; font-size: .9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .grain, .mq-track, .glow { animation: none; }
+  .grain, .glow { animation: none; }
 }

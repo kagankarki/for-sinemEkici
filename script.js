@@ -11,6 +11,9 @@
   const TAU = Math.PI * 2;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = matchMedia('(pointer: fine)').matches;
+  const liteQ = matchMedia('(max-width: 800px), (pointer: coarse)');
+  const lite = () => liteQ.matches;                 // mobil / dokunmatik: daha hafif çizim
+  const dprCap = () => (lite() ? 1.5 : 2);
   const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const mixA = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
   const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -156,7 +159,7 @@
   }
 
   function resizeRose() {
-    dpr = Math.min(devicePixelRatio || 1, 2);
+    dpr = Math.min(devicePixelRatio || 1, dprCap());
     W = cv.clientWidth; H = cv.clientHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     const cover = Math.max(W / IMG_W, H / IMG_H);
@@ -362,7 +365,7 @@
 
   let frost = [], smoke = [];
   function resizeLove() {
-    ldpr = Math.min(devicePixelRatio || 1, 2);
+    ldpr = Math.min(devicePixelRatio || 1, dprCap());
     LW = lcv.clientWidth; LH = lcv.clientHeight;
     lcv.width = Math.round(LW * ldpr); lcv.height = Math.round(LH * ldpr);
     const w = LW, h = LH;
@@ -540,7 +543,7 @@
     }
     // kıvılcımlar (izli), gece olunca yıldız gibi söner
     if (burn > 0.05 && !reduce) {
-      for (let i = 0; i < 4; i++) if (Math.random() < burn) {
+      for (let i = 0; i < (lite() ? 2 : 4); i++) if (Math.random() < burn) {
         embers.push({ x: rand(0, w), y: h + 5, vy: rand(1.2, 4), vx: rand(-0.8, 0.8), r: rand(0.8, 2.4), life: 1, ph: rand(0, TAU) });
       }
       if (Math.random() < burn * 0.2) SFX.crackle();
@@ -721,7 +724,7 @@
     else ok();
   }
   // Tarayıcı otomatik çalmaya izin verirse hemen başlar; vermezse ilk dokunuşta başlar.
-  ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, tryPlay, { passive: true }));
+  ['pointerdown', 'pointerup', 'click', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, tryPlay, { passive: true }));
   tryPlay();
   setTimeout(() => { introTimerDone = true; endSplash(); }, 5600);
   function endSplash() {
@@ -735,6 +738,10 @@
     }, 1900);
   }
   function splashReady() { assetsReady = true; endSplash(); }
+  document.addEventListener('visibilitychange', () => {
+    if (!musicOn) return;
+    if (document.hidden) song.pause(); else if (!muted) song.play().catch(() => {});
+  });
   splash.addEventListener('click', () => { introTimerDone = true; endSplash(); });
   muteBtn.addEventListener('click', () => {
     muted = !muted;
@@ -743,11 +750,6 @@
     muteBtn.classList.toggle('muted', muted);
   });
 
-  /* ---------- masal bölümü: satır satır belirir ---------- */
-  const taleIO = new IntersectionObserver(entries => {
-    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); taleIO.unobserve(e.target); } });
-  }, { threshold: 0.4 });
-  $$('.tale .tl, .tale-head').forEach(el => taleIO.observe(el));
 
   /* =====================================================
      2) KAYIK HİKÂYESİ
@@ -786,7 +788,7 @@
 
   let SW = 0, SH = 0, sdpr = 1, spT = 0, sp = 0, seaPhase = 0, lastSeaT = 0, strobeNow = 0, curCh = -1;
   let stars = [], hills = [], jit = [], clouds = [], boltPaths = [], gulls = [], bubbles = [];
-  const ROWS = 18, COLS = 30;
+  let ROWS = 18, COLS = 30;
 
   const C = {
     skyTopN: rgb('#05030a'), skyMidN: rgb('#13050e'), skyHzN: rgb('#2c0b18'),
@@ -804,12 +806,13 @@
   const pal = (n, s, d, storm, dawn) => mixA(mixA(n, s, storm), d, dawn);
 
   function resizeSea() {
-    sdpr = Math.min(devicePixelRatio || 1, 2);
+    sdpr = Math.min(devicePixelRatio || 1, dprCap());
     SW = sea.clientWidth; SH = sea.clientHeight;
     sea.width = Math.round(SW * sdpr); sea.height = Math.round(SH * sdpr);
+    ROWS = lite() ? 12 : 18; COLS = lite() ? 18 : 30;
     const w = SW, h = SH, hz = h * 0.6;
 
-    stars = Array.from({ length: 180 }, () => ({
+    stars = Array.from({ length: lite() ? 100 : 180 }, () => ({
       x: Math.random() * w, y: Math.pow(Math.random(), 1.4) * hz * 0.95,
       r: rand(0.3, 1.4), ph: rand(0, TAU), sp: rand(0.5, 2),
     }));
@@ -824,7 +827,7 @@
     const r = seeded(7);
     clouds = [];
     for (let L = 0; L < 3; L++) {
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < (lite() ? 6 : 9); i++) {
         const pts = [];
         for (let k = 0; k < 9; k++) pts.push(0.72 + r() * 0.4);
         clouds.push({ L, x: (r() * 1.3 - 0.15) * w, y: h * (0.05 + L * 0.1 + r() * 0.05),
@@ -1122,7 +1125,7 @@
     const strobe = reduce ? bolt * 0.4 : bolt * (0.6 + 0.4 * Math.abs(Math.sin(t * 0.045)));
     strobeNow = strobe;
 
-    const R = Math.min(w, h) * 0.17;
+    const R = Math.min(w, h) * (w < 700 ? 0.23 : 0.17);
     const sunX = w * 0.5;
     const sunY = lerp(hz + R * 1.25, h * 0.3, sunE);
 
@@ -1191,9 +1194,9 @@
     let dark = pal(C.seaDarkN, C.seaDarkS, C.seaDarkD, storm, dawn);
     let light = pal(C.seaLightN, C.seaLightS, C.seaLightD, storm, dawn);
     if (strobe > 0) light = mixA(light, C.bolt, strobe * 0.45);
-    const boatX = lerp(w * 0.18, w * 0.5, smooth(0, T.boatMove, sp));
+    const boatX = lerp(w * (w < 700 ? 0.3 : 0.18), w * 0.5, smooth(0, T.boatMove, sp));
     const boatY = hz + (h - hz) * 0.26;
-    const bs = Math.min(h / 900, w / 700) * 0.85;
+    const bs = Math.min(h / 900, w / 700) * (w < 700 ? 1.15 : 0.85);
     const waterY = boatY + 12 * bs;
     const lanternA = 1 - dawn * 0.8;
     const ampK = 1 + storm * 2.4;
@@ -1304,7 +1307,7 @@
 
     // yağmur
     if (storm > 0.02) {
-      const n = Math.round(280 * storm);
+      const n = Math.round((lite() ? 130 : 280) * storm);
       sc.strokeStyle = `rgba(205,195,225,${0.22 + strobe * 0.3})`; sc.lineWidth = 1;
       sc.beginPath();
       for (let i = 0; i < n; i++) {
@@ -1548,7 +1551,7 @@
   }
   let fallers = [];
   function resizePetals() {
-    pdpr = Math.min(devicePixelRatio || 1, 2);
+    pdpr = Math.min(devicePixelRatio || 1, dprCap());
     PW = innerWidth; PH = innerHeight;
     pcv.width = PW * pdpr; pcv.height = PH * pdpr;
     px.setTransform(pdpr, 0, 0, pdpr, 0, 0);
@@ -1572,26 +1575,6 @@
   }
 
   /* ================= 5) METİN HAZIRLIĞI ================= */
-  $$('.split').forEach(h => {
-    const words = h.dataset.text.split(' ');
-    h.textContent = '';
-    let i = 0;
-    words.forEach((w, wi) => {
-      [...w].forEach(ch => {
-        const s = document.createElement('span');
-        s.className = 'ch' + (wi === words.length - 1 ? ' it' : '');
-        s.style.setProperty('--i', i++);
-        s.textContent = ch;
-        h.appendChild(s);
-      });
-      if (wi < words.length - 1) {
-        const sp = document.createElement('span');
-        sp.className = 'ch'; sp.style.setProperty('--i', i++); sp.textContent = ' ';
-        h.appendChild(sp);
-      }
-    });
-  });
-
   const quote = $('#quote');
   const HOT = ['sonsuza', 'karanlık', 'açık'];
   quote.innerHTML = quote.textContent.trim().split(/\s+/)
@@ -1610,10 +1593,9 @@
       io.unobserve(e.target);
     });
   }, { threshold: 0.2 });
-  $$('.chapter, .finale').forEach(el => io.observe(el));
+  $$('.finale').forEach(el => io.observe(el));
 
   /* ================= 7) SCROLL ETKİLERİ ================= */
-  const pars = $$('[data-speed]');
   const progBar = $('.progress span');
 
   function onScroll() {
@@ -1622,13 +1604,6 @@
     spT = sectionProgress(story);
     lpT = sectionProgress(love);
     document.body.classList.toggle('past-intro', pTarget >= 1);
-
-    for (const el of pars) {
-      const r = el.parentElement.getBoundingClientRect();
-      if (r.bottom < -200 || r.top > vh + 200) continue;
-      const mid = r.top + r.height / 2 - vh / 2;
-      el.style.transform = `translate3d(0, ${-mid * parseFloat(el.dataset.speed)}px, 0)`;
-    }
 
     const qr = quote.getBoundingClientRect();
     const qp = clamp((vh * 0.85 - qr.top) / (qr.height + vh * 0.35));
@@ -1680,7 +1655,15 @@
   }
 
   function onResize() { resizeRose(); resizeLove(); resizeSea(); resizePetals(); onScroll(); }
-  addEventListener('resize', onResize);
+  let lastW = innerWidth, rzTimer = 0;
+  addEventListener('resize', () => {
+    clearTimeout(rzTimer);
+    rzTimer = setTimeout(() => {
+      if (lite() && innerWidth === lastW) { onScroll(); return; }   // yalnızca adres çubuğu değişti
+      lastW = innerWidth;
+      onResize();
+    }, 140);
+  });
 
   buildPetals();
   const fontReady = Promise.race([
