@@ -14,6 +14,14 @@
   const liteQ = matchMedia('(max-width: 800px), (pointer: coarse)');
   const lite = () => liteQ.matches;                 // mobil / dokunmatik: daha hafif çizim
   const dprCap = () => (lite() ? 1.5 : 2);
+  // Sık değişen stilleri yalnızca değer değişince yaz (her karede stil yazmak kasıyordu)
+  const setStyle = (el, prop, val) => { const k = '_s_' + prop; if (el[k] !== val) { el[k] = val; el.style[prop] = val; } };
+  const fade = (el, o, dy) => {
+    const q = Math.round(o * 200) / 200;
+    setStyle(el, 'opacity', String(q));
+    setStyle(el, 'transform', q >= 1 ? 'none' : `translate3d(0, ${((1 - q) * dy).toFixed(1)}px, 0)`);
+    setStyle(el, 'visibility', q <= 0 ? 'hidden' : 'visible');
+  };
   const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const mixA = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
   const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -156,43 +164,138 @@
 
       pt.front = front; pt.full = full; pt.back = back;
     }
+    bakeBase();
+  }
+
+  // Zemin bir kez hazırlanır: yeşil yapraklar + leylak dalları + kenar geçişleri
+  let baseBaked = null;
+  function bakeBase() {
+    baseBaked = mkCanvas(IMG_W, IMG_H);
+    const b = baseBaked.getContext('2d');
+    b.drawImage(texBase, 0, 0);
+    drawLilacs(b);
+    const e = 90;
+    [[0, 0, IMG_W, e, 0, 0, 0, e], [0, IMG_H - e, IMG_W, e, 0, IMG_H, 0, IMG_H - e],
+     [0, 0, e, IMG_H, 0, 0, e, 0], [IMG_W - e, 0, e, IMG_H, IMG_W, 0, IMG_W - e, 0]]
+      .forEach(([x, y, w, h, x0, y0, x1, y1]) => {
+        const g = b.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, '#070204'); g.addColorStop(1, 'rgba(7,2,4,0)');
+        b.fillStyle = g; b.fillRect(x, y, w, h);
+      });
+  }
+
+  // Gülün iki yanından yükselen leylak salkımları (yüzlerce küçük dört yapraklı çiçek)
+  function drawLilacs(c) {
+    let seed = 1337;
+    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const COLS = ['#45325f', '#5d4682', '#7a5fa3', '#957bbd', '#b09ad3'];
+    const sprig = (bx, by, qx, qy, tx, ty, sc) => {
+      const P = t => { const u = 1 - t; return [u * u * bx + 2 * u * t * qx + t * t * tx, u * u * by + 2 * u * t * qy + t * t * ty]; };
+      const D = t => { const u = 1 - t; return [2 * u * (qx - bx) + 2 * t * (tx - qx), 2 * u * (qy - by) + 2 * t * (ty - qy)]; };
+      c.save();
+      c.lineCap = 'round';
+      c.strokeStyle = '#26281a'; c.lineWidth = 3.2 * sc;
+      c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(qx, qy, tx, ty); c.stroke();
+      // kalp biçimli yapraklar (fotoğraftaki zeytin yeşili yapraklarla uyumlu)
+      [[0.1, -1], [0.2, 1]].forEach(([t, side]) => {
+        const [x, y] = P(t), [dx, dy] = D(t);
+        const L = 62 * sc;
+        c.save();
+        c.translate(x, y); c.rotate(Math.atan2(dy, dx) + side * 1.05);
+        const g = c.createLinearGradient(0, -L * 0.3, 0, L * 0.3);
+        g.addColorStop(0, '#596443'); g.addColorStop(1, '#22281a');
+        c.fillStyle = g;
+        c.beginPath(); c.moveTo(0, 0);
+        c.bezierCurveTo(L * 0.25, -L * 0.42, L * 0.75, -L * 0.38, L, 0);
+        c.bezierCurveTo(L * 0.75, L * 0.38, L * 0.25, L * 0.42, 0, 0);
+        c.fill();
+        c.strokeStyle = 'rgba(18,22,10,.6)'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(L * 0.95, 0); c.stroke();
+        c.restore();
+      });
+      // salkım: uca doğru incelen koni
+      const N = Math.round(240 * sc), flor = [];
+      for (let i = 0; i < N; i++) {
+        const u = Math.pow(r(), 0.9);                    // 0 = salkımın dibi, 1 = ucu
+        const t = 0.28 + 0.72 * u;
+        const [x, y] = P(t), [dx, dy] = D(t);
+        const len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        const wdt = 46 * sc * Math.pow(1 - u, 0.7) * (0.6 + 0.4 * Math.min(1, u * 5));
+        const off = (r() * 2 - 1) * wdt;
+        flor.push({
+          x: x + nx * off + (r() - 0.5) * 6, y: y + ny * off + (r() - 0.5) * 6,
+          z: r(), rr: (3 + r() * 2.6) * sc, rot: r() * TAU, edge: Math.abs(off) / (wdt + 1),
+        });
+      }
+      flor.sort((a, b2) => a.z - b2.z);                  // arkadakiler önce, koyu
+      for (const f of flor) {
+        const shade = Math.max(0, Math.min(4, Math.floor((f.z * 0.7 + (1 - f.edge) * 0.3) * 5)));
+        c.fillStyle = COLS[shade];
+        c.save();
+        c.translate(f.x, f.y); c.rotate(f.rot);
+        for (let k = 0; k < 4; k++) {
+          c.rotate(Math.PI / 2);
+          c.beginPath(); c.ellipse(f.rr * 0.55, 0, f.rr * 0.55, f.rr * 0.36, 0, 0, TAU); c.fill();
+        }
+        c.fillStyle = 'rgba(240,225,200,.55)';
+        c.beginPath(); c.arc(0, 0, f.rr * 0.16, 0, TAU); c.fill();
+        c.restore();
+      }
+      c.restore();
+    };
+    sprig(505, 372, 430, 250, 380, 112, 1);    // sol
+    sprig(842, 362, 930, 245, 972, 100, 1);    // sağ
+    sprig(470, 470, 400, 470, 330, 500, 0.6);  // sol altta küçük bir dal
   }
 
   function resizeRose() {
-    dpr = Math.min(devicePixelRatio || 1, dprCap());
+    dpr = Math.min(devicePixelRatio || 1, lite() ? 1 : 1.25);   // fotoğraf zaten 1344px: daha fazlası boşa
     W = cv.clientWidth; H = cv.clientHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     const cover = Math.max(W / IMG_W, H / IMG_H);
     fit = Math.min(cover, (W * 0.92) / ROSE_BOX.w, (H * 0.74) / ROSE_BOX.h);
+    bakeName();
   }
 
   // Gülün arkasındaki isim (ekran uzayında, kendi derinliğinde)
-  function drawName(coreY, Z) {
-    const a = (0.9 + 0.1 * smooth(0.04, 0.3, p)) * (1 - smooth(0.5, 0.72, p));
-    if (a <= 0.001) return;
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  let nameCv = null, nameW = 0, nameH = 0;
+  function bakeName() {
+    const m = mkCanvas(8, 8).getContext('2d');
     const letters = [...NAME];
-    ctx.font = '300 100px "Cormorant Garamond", Georgia, serif';
-    const ws = letters.map(l => ctx.measureText(l).width);
+    m.font = '300 100px "Cormorant Garamond", Georgia, serif';
+    const ws = letters.map(l => m.measureText(l).width);
     const gap = 0.42;
     const total100 = ws.reduce((s, v) => s + v, 0) + gap * 100 * (letters.length - 1);
     const target = Math.min(W * 0.96, ROSE_BOX.w * fit * 1.95);
     const size = 100 * target / total100;
-    const zs = 1 + (Z - 1) * 0.18;
-    ctx.translate(W / 2, coreY + size * 0.04);
-    ctx.scale(zs, zs);
-    ctx.font = `400 ${size}px "Cormorant Garamond", Georgia, serif`;
-    ctx.textBaseline = 'middle';
-    ctx.globalAlpha = a;
-    ctx.fillStyle = '#ffffff';
+    const pad = 80, k = dpr;
+    nameW = target + pad * 2; nameH = size * 1.4 + pad * 2;
+    nameCv = mkCanvas(Math.ceil(nameW * k), Math.ceil(nameH * k));
+    const c = nameCv.getContext('2d');
+    c.scale(k, k);
+    c.translate(pad, nameH / 2 + size * 0.04);
+    c.font = `400 ${size}px "Cormorant Garamond", Georgia, serif`;
+    c.textBaseline = 'middle';
+    c.fillStyle = '#ffffff';
     const pass = (color, blur) => {
-      ctx.shadowColor = color; ctx.shadowBlur = blur * dpr;
-      let x = -target / 2;
-      letters.forEach((l, i) => { ctx.fillText(l, x, 0); x += ws[i] * size / 100 + gap * size; });
+      c.shadowColor = color; c.shadowBlur = blur * k;
+      let x = 0;
+      letters.forEach((l, i) => { c.fillText(l, x, 0); x += ws[i] * size / 100 + gap * size; });
     };
     pass('rgba(192,48,79,.85)', 60);   // dışta bordo hale
     pass('rgba(255,255,255,.9)', 14);  // net beyaz kenar ışığı
+  }
+
+  function drawName(coreY, Z) {
+    const a = (0.9 + 0.1 * smooth(0.04, 0.3, p)) * (1 - smooth(0.5, 0.72, p));
+    if (a <= 0.001 || !nameCv) return;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const zs = 1 + (Z - 1) * 0.18;
+    ctx.translate(W / 2, coreY);
+    ctx.scale(zs, zs);
+    ctx.globalAlpha = a;
+    ctx.drawImage(nameCv, -nameW / 2, -nameH / 2, nameW, nameH);
     ctx.restore();
   }
 
@@ -232,15 +335,7 @@
     const baseA = 1 - smooth(0.1, 0.5, p);
     if (baseA > 0) {
       ctx.globalAlpha = baseA;
-      ctx.drawImage(texBase, 0, 0);
-      const e = 90;
-      [[0, 0, IMG_W, e, 0, 0, 0, e], [0, IMG_H - e, IMG_W, e, 0, IMG_H, 0, IMG_H - e],
-       [0, 0, e, IMG_H, 0, 0, e, 0], [IMG_W - e, 0, e, IMG_H, IMG_W, 0, IMG_W - e, 0]]
-        .forEach(([x, y, w, h, x0, y0, x1, y1]) => {
-          const g = ctx.createLinearGradient(x0, y0, x1, y1);
-          g.addColorStop(0, '#070204'); g.addColorStop(1, 'rgba(7,2,4,0)');
-          ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-        });
+      ctx.drawImage(baseBaked || texBase, 0, 0);
     }
     if (!masked) paintCore();
     ctx.globalAlpha = 1;
@@ -258,8 +353,8 @@
     drawName(sy + (CORE.y - fy) * s, Z);
     world();
 
-    // yapraklar
-    for (const pt of petals) {
+    // yapraklar (gül henüz bütünken çizmeye gerek yok: üstünü bütün gül kaplıyor)
+    if (p > 0.002) for (const pt of petals) {
       const st = 0.03 + (4 - pt.k) * 0.1 + pt.delay;
       const lp = clamp((p - st) / 0.4);
       if (lp >= 1) continue;
@@ -288,9 +383,11 @@
       }
       if (fl > 0) {
         ctx.globalAlpha = alpha * fl;
-        ctx.shadowColor = `rgba(0,0,0,${0.7 * alpha})`;
-        ctx.shadowBlur = 30 * d * dpr;
-        ctx.shadowOffsetY = 14 * d * dpr;
+        if (!lite()) {                                   // gölge pahalı: yalnızca masaüstünde ve hafif
+          ctx.shadowColor = `rgba(0,0,0,${0.55 * alpha})`;
+          ctx.shadowBlur = 12 * d * dpr;
+          ctx.shadowOffsetY = 10 * d * dpr;
+        }
         ctx.drawImage(flip < 0 ? pt.back : pt.full, -3, -pt.hw - 3);
       }
       ctx.restore();
@@ -365,7 +462,7 @@
 
   let frost = [], smoke = [];
   function resizeLove() {
-    ldpr = Math.min(devicePixelRatio || 1, dprCap());
+    ldpr = 1;                                                     // alev/kar/buz: düşük çözünürlük yeter
     LW = lcv.clientWidth; LH = lcv.clientHeight;
     lcv.width = Math.round(LW * ldpr); lcv.height = Math.round(LH * ldpr);
     const w = LW, h = LH;
@@ -374,7 +471,7 @@
       return { x: rand(0, w), y: rand(0, h), z, r: 0.6 + z * z * 4.5, vy: 0.3 + z * 1.4, ph: rand(0, TAU), tw: rand(0.5, 2) };
     });
     // Kenarlardan içeri büyüyen buz kristalleri (dallanan çizgiler)
-    frost = [];
+    frost = []; frostK = -1;
     const half = Math.min(w, h) * 0.5;
     const grow = (x, y, ang, len, depth, d0) => {
       if (depth > 4 || len < 5) return;
@@ -421,31 +518,51 @@
     fctx.putImageData(fimg, 0, 0);
   }
 
+  let frostCv = null, frostK = -1;
   function drawFrost(k) {
     if (k <= 0.01) return;
-    const lim = k * 0.85;
-    lx.lineCap = 'round';
-    for (const pass of [[4, 0.1], [1.1, 0.7]]) {
-      lx.lineWidth = pass[0];
-      lx.strokeStyle = `rgba(220,238,255,${pass[1] * Math.min(1, k * 1.4)})`;
-      lx.beginPath();
-      for (const s of frost) {
-        if (s[4] > lim) continue;
-        lx.moveTo(s[0], s[1]); lx.lineTo(s[2], s[3]);
+    const q = Math.round(k * 40) / 40;                 // yalnızca büyüdükçe yeniden çiz
+    if (!frostCv || frostCv.width !== lcv.width || frostCv.height !== lcv.height) { frostCv = mkCanvas(lcv.width, lcv.height); frostK = -1; }
+    const lim = q * 0.85;
+    if (q !== frostK) {
+      frostK = q;
+      const c = frostCv.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, frostCv.width, frostCv.height);
+      c.setTransform(ldpr, 0, 0, ldpr, 0, 0);
+      c.lineCap = 'round';
+      for (const pass of [[4, 0.1], [1.1, 0.7]]) {
+        c.lineWidth = pass[0];
+        c.strokeStyle = `rgba(220,238,255,${pass[1] * Math.min(1, q * 1.4)})`;
+        c.beginPath();
+        for (const s of frost) {
+          if (s[4] > lim) continue;
+          c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]);
+        }
+        c.stroke();
       }
-      lx.stroke();
     }
+    lx.save(); lx.setTransform(1, 0, 0, 1, 0, 0); lx.drawImage(frostCv, 0, 0); lx.restore();
     // kristal uçlarında parıltılar
-    lx.fillStyle = `rgba(255,255,255,${0.8 * k})`;
+    lx.fillStyle = '#fff';
     for (let i = 0; i < frost.length; i += 23) {
       const s = frost[i];
       if (s[4] > lim || s[5] < 2) continue;
-      const tw = 0.5 + 0.5 * Math.sin(performance.now() * 0.004 + i);
-      lx.globalAlpha = tw * k;
+      lx.globalAlpha = (0.5 + 0.5 * Math.sin(performance.now() * 0.004 + i)) * k * 0.8;
       lx.fillRect(s[2] - 1, s[3] - 1, 2, 2);
     }
     lx.globalAlpha = 1;
   }
+
+  const softSprite = (rgba) => {
+    const c = mkCanvas(64, 64), g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, rgba); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return c;
+  };
+  const flakeSprite = softSprite('rgba(240,248,255,.75)');
+  const smokeSprite = softSprite('rgba(30,18,16,.22)');
 
   let prevLp = 0;
   function loveSfx() {
@@ -500,9 +617,9 @@
         if (f.y > h + 8) { f.y = -8; f.x = rand(0, w); }
         const a = cold * (0.35 + 0.65 * (0.6 + 0.4 * Math.sin(t * 0.003 * f.tw + f.ph)));
         if (f.z > 0.8) {                           // yakındaki iri, bulanık taneler
-          const g = lx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 1.8);
-          g.addColorStop(0, `rgba(240,248,255,${a * 0.7})`); g.addColorStop(1, 'rgba(240,248,255,0)');
-          lx.fillStyle = g; lx.fillRect(f.x - f.r * 2, f.y - f.r * 2, f.r * 4, f.r * 4);
+          lx.globalAlpha = a * 0.93;
+          lx.drawImage(flakeSprite, f.x - f.r * 1.8, f.y - f.r * 1.8, f.r * 3.6, f.r * 3.6);
+          lx.globalAlpha = 1;
         } else {
           lx.globalAlpha = a; lx.fillStyle = '#f2f8ff';
           lx.beginPath(); lx.arc(f.x, f.y, f.r, 0, TAU); lx.fill(); lx.globalAlpha = 1;
@@ -537,9 +654,9 @@
       const s = smoke[i];
       s.y -= s.vy; s.r += 0.4; s.life -= 0.004;
       if (s.life <= 0) { smoke.splice(i, 1); continue; }
-      const g = lx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r);
-      g.addColorStop(0, `rgba(30,18,16,${0.22 * s.life})`); g.addColorStop(1, 'rgba(30,18,16,0)');
-      lx.fillStyle = g; lx.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+      lx.globalAlpha = s.life;
+      lx.drawImage(smokeSprite, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+      lx.globalAlpha = 1;
     }
     // kıvılcımlar (izli), gece olunca yıldız gibi söner
     if (burn > 0.05 && !reduce) {
@@ -576,14 +693,10 @@
     // tutuşma anının parlaması ve sarsıntı
     const flash = Math.exp(-Math.pow((lp - 0.515) / 0.012, 2));
     if (flash > 0.01) { lx.fillStyle = `rgba(255,190,120,${flash * 0.75})`; lx.fillRect(0, 0, w, h); }
-    lstage.style.transform = flash > 0.05 && !reduce
-      ? `translate(${(Math.random() - 0.5) * 16 * flash}px, ${(Math.random() - 0.5) * 12 * flash}px)` : '';
+    setStyle(lstage, 'transform', flash > 0.05 && !reduce
+      ? `translate(${((Math.random() - 0.5) * 16 * flash).toFixed(1)}px, ${((Math.random() - 0.5) * 12 * flash).toFixed(1)}px)` : '');
 
-    const show = (el, o) => {
-      el.style.opacity = o;
-      el.style.transform = `translateY(${(1 - o) * 24}px)`;
-      el.style.filter = o < 0.99 ? `blur(${(1 - o) * 8}px)` : 'none';
-    };
+    const show = (el, o) => fade(el, o, 24);
     show(LT.a, smooth(0.02, 0.08, lp) * (1 - smooth(0.2, 0.26, lp)));
     show(LT.b, smooth(0.08, 0.14, lp) * (1 - smooth(0.2, 0.26, lp)));
     show(LT.c, smooth(0.33, 0.4, lp) * (1 - smooth(0.8, 0.88, lp)));
@@ -824,7 +937,7 @@
   const pal = (n, s, d, storm, dawn) => mixA(mixA(n, s, storm), d, dawn);
 
   function resizeSea() {
-    sdpr = Math.min(devicePixelRatio || 1, dprCap());
+    sdpr = Math.min(devicePixelRatio || 1, lite() ? 1 : 1.25);
     SW = sea.clientWidth; SH = sea.clientHeight;
     sea.width = Math.round(SW * sdpr); sea.height = Math.round(SH * sdpr);
     ROWS = lite() ? 12 : 18; COLS = lite() ? 18 : 30;
@@ -1503,15 +1616,13 @@
     for (const b of beats) {
       const a = parseFloat(b.dataset.a), z = parseFloat(b.dataset.b);
       const o = smooth(a, a + 0.025, sp) * (1 - smooth(z - 0.025, z, sp));
-      b.style.opacity = o;
-      b.style.transform = `translateY(${(1 - o) * 18}px)`;
-      b.style.filter = o < 0.99 ? `blur(${(1 - o) * 6}px)` : 'none';
+      fade(b, o, 18);
     }
     // şimşek çakınca yazı da aydınlanır, sahne sarsılır
-    stormLine.style.textShadow = strobeNow > 0.02
-      ? `0 0 ${10 + 40 * strobeNow}px rgba(228,220,255,${strobeNow}), 0 2px 30px rgba(0,0,0,.85)` : '';
-    sea.style.transform = strobeNow > 0.05 && !reduce
-      ? `translate(${(Math.random() - 0.5) * 10 * strobeNow}px, ${(Math.random() - 0.5) * 8 * strobeNow}px)` : '';
+    setStyle(stormLine, 'textShadow', strobeNow > 0.02
+      ? `0 0 ${(10 + 40 * strobeNow).toFixed(0)}px rgba(228,220,255,${strobeNow.toFixed(2)}), 0 2px 30px rgba(0,0,0,.85)` : '');
+    setStyle(sea, 'transform', strobeNow > 0.05 && !reduce
+      ? `translate(${((Math.random() - 0.5) * 10 * strobeNow).toFixed(1)}px, ${((Math.random() - 0.5) * 8 * strobeNow).toFixed(1)}px)` : '');
 
     let ci = 0;
     CHAPTERS.forEach((c, i) => { if (sp >= c[0]) ci = i; });
@@ -1530,6 +1641,21 @@
   const pcv = $('#petals'), px = pcv.getContext('2d');
   let PW, PH, pdpr;
   const COLORS = ['#5a0f1f', '#7a1428', '#3a0812', '#8e1b36', '#a3203f'];
+  const LILAC_COLORS = ['#9a7fc4', '#b8a2dc'];
+  const PETAL_SPRITES = [...COLORS, ...LILAC_COLORS].map((c, i) => {
+    const S = 48, k = S / 2, s = k * 0.95;
+    const cv2 = mkCanvas(S, S), g = cv2.getContext('2d');
+    g.translate(k, k);
+    const gr = g.createLinearGradient(0, -s, 0, s);
+    gr.addColorStop(0, c); gr.addColorStop(1, i >= COLORS.length ? '#2a1a3a' : '#1a0408');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(0, -s);
+    g.bezierCurveTo(s * 0.95, -s * 0.6, s * 0.7, s * 0.7, 0, s);
+    g.bezierCurveTo(-s * 0.7, s * 0.7, -s * 0.95, -s * 0.6, 0, -s);
+    g.fill();
+    return cv2;
+  });
   const mouse = { x: -999, y: -999, vx: 0 };
 
   class Petal {
@@ -1538,7 +1664,8 @@
       this.x = Math.random() * PW; this.y = init ? Math.random() * PH : -20;
       this.s = rand(5, 11); this.vy = rand(0.35, 1); this.vx = rand(-0.25, 0.25);
       this.r = rand(0, TAU); this.vr = rand(-0.025, 0.025); this.ph = rand(0, TAU);
-      this.c = COLORS[(Math.random() * COLORS.length) | 0]; this.a = rand(0.35, 0.8);
+      this.ci = Math.random() < 0.18 ? COLORS.length + ((Math.random() * 2) | 0) : (Math.random() * COLORS.length) | 0;
+      this.a = rand(0.35, 0.8);
       this.flip = rand(0, TAU); this.push = 0;
     }
     step(t) {
@@ -1551,25 +1678,16 @@
       if (this.y > PH + 20 || this.x < -40 || this.x > PW + 40) this.reset(false);
     }
     draw() {
-      const s = this.s;
-      px.save();
-      px.translate(this.x, this.y); px.rotate(this.r);
-      px.scale(1, Math.abs(Math.cos(this.flip)) * 0.8 + 0.2);
+      const s = this.s, sy = Math.abs(Math.cos(this.flip)) * 0.8 + 0.2;
+      const cs = Math.cos(this.r), sn = Math.sin(this.r);
+      px.setTransform(pdpr * cs, pdpr * sn, -pdpr * sn * sy, pdpr * cs * sy, pdpr * this.x, pdpr * this.y);
       px.globalAlpha = this.a;
-      const g = px.createLinearGradient(0, -s, 0, s);
-      g.addColorStop(0, this.c); g.addColorStop(1, '#1a0408');
-      px.fillStyle = g;
-      px.beginPath();
-      px.moveTo(0, -s);
-      px.bezierCurveTo(s * 0.95, -s * 0.6, s * 0.7, s * 0.7, 0, s);
-      px.bezierCurveTo(-s * 0.7, s * 0.7, -s * 0.95, -s * 0.6, 0, -s);
-      px.fill();
-      px.restore();
+      px.drawImage(PETAL_SPRITES[this.ci], -s, -s, s * 2, s * 2);
     }
   }
   let fallers = [];
   function resizePetals() {
-    pdpr = Math.min(devicePixelRatio || 1, dprCap());
+    pdpr = 1;
     PW = innerWidth; PH = innerHeight;
     pcv.width = PW * pdpr; pcv.height = PH * pdpr;
     px.setTransform(pdpr, 0, 0, pdpr, 0, 0);
@@ -1653,8 +1771,7 @@
     if (ir.bottom > 0 && img.complete) {
       drawRose(now);
       const o = 1 - smooth(0.005, 0.07, p);
-      introText.style.opacity = o;
-      introText.style.transform = `translateY(${(1 - o) * -30}px)`;
+      fade(introText, o, -30);
     }
 
     const lr = love.getBoundingClientRect();
@@ -1666,6 +1783,8 @@
     storySfx();
     SFX.applyAmb(AMB);
 
+    px.setTransform(pdpr, 0, 0, pdpr, 0, 0);
+    px.globalAlpha = 1;
     px.clearRect(0, 0, PW, PH);
     for (const pt of fallers) { pt.step(now); pt.draw(); }
     mouse.vx *= 0.9;
