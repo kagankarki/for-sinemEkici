@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// 12 Dilek: test modu gibi açık (yalnızca wishes koleksiyonu).
+// Gün kuralları (21 Aralık'ta yazma, günde 1 yakma, 1 Ocak'ta son dilek) sitede uygulanır.
+// Test modundan farkı: süre sınırı yok, 1 Ocak'tan önce kapanmaz.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /wishes/{doc=**} {
+      allow read, write: if true;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

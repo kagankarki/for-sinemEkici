@@ -702,6 +702,8 @@
     };
   })();
 
+  window.SITE_SFX = SFX;                     // 12 Dilek bölümü de aynı sesleri kullanır
+
   /* ---------- açılış jeneriği ve müzik (düğmesiz) ---------- */
   const splash = $('#splash'), song = $('#song'), muteBtn = $('#mute');
   let assetsReady = false, splashDone = false, introTimerDone = false, musicOn = false, muted = false;
@@ -731,12 +733,28 @@
     if (splashDone || !assetsReady || !introTimerDone) return;
     splashDone = true;
     splash.classList.add('out');
-    setTimeout(() => {
-      splash.remove();
+    showChooser();                                    // jenerik çözülürken altta bölüm seçimi belirir
+    setTimeout(() => splash.remove(), 1900);
+  }
+
+  /* ---------- bölüm seçimi: I · Siyah Gül  /  II · 12 Dilek ---------- */
+  const chooser = $('#chooser');
+  function showChooser() { chooser.classList.add('show'); chooser.setAttribute('aria-hidden', 'false'); }
+  function hideChooser() { chooser.classList.remove('show'); chooser.setAttribute('aria-hidden', 'true'); }
+  $$('.ch-card', chooser).forEach(card => card.addEventListener('click', () => {
+    hideChooser();
+    if (card.dataset.part === '1') {
       document.body.classList.remove('splashing');
       document.body.classList.add('loaded');
-    }, 1900);
-  }
+    } else {
+      document.body.classList.add('in-part2');
+      dispatchEvent(new CustomEvent('part2:open'));
+    }
+  }));
+  addEventListener('part2:close', () => {
+    document.body.classList.remove('in-part2');
+    showChooser();
+  });
   function splashReady() { assetsReady = true; endSplash(); }
   document.addEventListener('visibilitychange', () => {
     if (!musicOn) return;
@@ -1621,6 +1639,11 @@
   /* ================= 8) ANA DÖNGÜ ================= */
   function loop(now) {
     AMB.wind = AMB.rain = AMB.fire = AMB.sea = 0;
+    if (document.body.classList.contains('in-part2')) {   // 12 Dilek açıkken arka sahneyi çizme
+      SFX.applyAmb(AMB);
+      requestAnimationFrame(loop);
+      return;
+    }
     const k = reduce ? 1 : 0.085;
     p += (pTarget - p) * k; if (Math.abs(pTarget - p) < 0.0004) p = pTarget;
     sp += (spT - sp) * k;   if (Math.abs(spT - sp) < 0.0004) sp = spT;

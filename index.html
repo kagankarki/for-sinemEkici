@@ -36,6 +36,46 @@
     </div>
   </div>
   <div class="tap-hint" aria-hidden="true">♪ müzik için ekrana bir kez dokun</div>
+
+  <!-- ============ BÖLÜM SEÇİMİ ============ -->
+  <div id="chooser" aria-hidden="true">
+    <p class="ch-kicker">iki bölüm, tek hikâye</p>
+    <div class="ch-cards">
+      <button class="ch-card" data-part="1">
+        <span class="ch-num">I</span>
+        <span class="ch-title">Siyah Gül</span>
+        <span class="ch-sub">gül · alev · fırtına · Lila</span>
+      </button>
+      <button class="ch-card" data-part="2">
+        <span class="ch-num">II</span>
+        <span class="ch-title">12 Dilek</span>
+        <span class="ch-sub" id="ch-sub2">her gün bir dilek yanar</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============ II · 12 DİLEK ============ -->
+  <section id="wishes" aria-hidden="true">
+    <canvas id="wfx" aria-hidden="true"></canvas>
+    <header class="w-head">
+      <button class="w-back" type="button">← geri</button>
+      <span class="w-ch">II</span><span class="w-title">12 Dilek</span>
+    </header>
+    <div class="w-body" id="wBody"></div>
+    <div class="w-modal" id="wModal" role="dialog" aria-modal="true">
+      <div class="w-card">
+        <p id="wModalText"></p>
+        <div class="w-actions">
+          <button class="w-btn ghost" type="button" data-no>Vazgeç</button>
+          <button class="w-btn" type="button" data-yes>Evet</button>
+        </div>
+      </div>
+    </div>
+    <div class="w-toast" id="wToast" role="status"></div>
+    <div class="w-test" hidden>TEST · <span id="wTestDay"></span>
+      <button type="button" data-t="next">+1 gün</button><button type="button" data-t="reset">sıfırla</button>
+    </div>
+  </section>
   <audio id="song" src="assets/mp3indirdur-Motive-Negative-Energy.mp3" preload="auto" loop></audio>
   <button id="mute" class="mute" aria-label="Müziği kapat / aç"><i></i><i></i><i></i><i></i></button>
 
@@ -123,5 +163,7 @@
   </main>
 
   <script src="script.js"></script>
+  <script src="firebase-config.js"></script>
+  <script type="module" src="wishes.js"></script>
 </body>
 </html>
