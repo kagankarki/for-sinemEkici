@@ -1,12 +1,14 @@
 // =====================================================
-//  III · İBRE — iki kişilik çevrimiçi tahmin oyunu
-//  İki kişi "Hazırım" der → tur başlar. Sırası gelen gizli bir sayı görür
-//  (iki uç arasındaki bir nokta) ve ona göre bir senaryo yazar. Diğeri bordo
-//  ibreyi o noktaya getirip kilitler. Kapak açılır, puan yazılır, sıra değişir.
-//  Kayıt: Firestore → game/room ve game/room/chat
+//  III · İBRE — iki kişilik çevrimiçi fikir oyunu
+//  İki kişi "Hazırım" der → tur başlar. Her tur sıradaki konudan rastgele
+//  hazır bir soru gelir (6 konu, sonra başa döner). İkisi de aynı anda kendi
+//  ibresini ayarlayıp kilitler; ikisi kilitleyince iki ibre birlikte açılır
+//  ve aradaki fark "uyum" olarak yazılır.
+//  Sorular: ibre-sorular.csv · Oyun durumu: Firestore → game/room (+ chat)
 // =====================================================
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const QURL = 'ibre-sorular.csv';
 const $ = (s, c = document) => c.querySelector(s);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -15,38 +17,57 @@ const sfx = () => window.SITE_SFX || {};
 const TAU = Math.PI * 2;
 
 const NAMES = { kagan: 'Kağan', sinem: 'Sinem' };
+const COL = { kagan: '#2f6690', sinem: '#c0304f' };
 const other = k => (k === 'kagan' ? 'sinem' : 'kagan');
-
-const CARDS = [
-  ['aldatmak', 'aldatmak değil'], ['kırmızı bayrak', 'yeşil bayrak'], ['affedilmez', 'affedilir'],
-  ['hiç romantik değil', 'çok romantik'], ['kıskançlık yapılmaz', 'kıskanmak hakkı'], ['sıkıcı randevu', 'efsane randevu'],
-  ['kötü hediye', 'mükemmel hediye'], ['abartı', 'gayet normal'], ['utanç verici', 'çok havalı'],
-  ['buz gibi', 'alev alev'], ['masum yalan', 'büyük yalan'], ['sinir bozucu', 'çok tatlı'],
-  ['Lila onaylamaz', 'Lila onaylar'], ['hemen unutulur', 'asla unutulmaz'], ['şaka', 'çok ciddi'],
-  ['güvenilmez', 'güvenilir'], ['ucuz', 'pahalı'], ['gereksiz', 'hayati'], ['kaba', 'çok kibar'],
-  ['dizi sahnesi', 'gerçek hayat'], ['sabah insanı', 'gece insanı'], ['erken', 'çok geç'],
-  ['ürkütücü', 'sevimli'], ['ilk buluşmada olmaz', 'ilk buluşmada olur'], ['kolay', 'imkânsız'],
-];
-// isabet bantları: hedefe uzaklık → puan
-const BANDS = [[3, 4], [9, 3], [15, 2]];
-const BAND_COL = { 2: '#efd6ad', 3: '#e3a385', 4: '#c9706a' };
-const points = (n, t) => { const d = Math.abs(n - t); for (const [w, p] of BANDS) if (d <= w) return p; return 0; };
-const randTarget = () => Math.round(rand(12, 88));
-function randCard(prev) {
-  let c;
-  do c = CARDS[(Math.random() * CARDS.length) | 0]; while (prev && c[0] === prev.l);
-  return { l: c[0], r: c[1] };
-}
-const RESULT = {
-  4: ['Tam isabet!', 'Aynı kafadasınız 💘'],
-  3: ['Çok yakın!', 'Neredeyse aynı yeri düşündünüz.'],
-  2: ['Fena değil', 'Bir parça farklı düşünmüşsünüz.'],
-  0: ['Iska…', 'Bu konuda hiç anlaşamıyorsunuz 😄'],
-};
 const fresh = () => ({
-  phase: 'lobby', round: 0, giver: null, card: null, target: 50, clue: '', needle: 50, total: 0, last: null,
+  phase: 'lobby', round: 0, card: null, used: [], sum: 0, played: 0, last: null,
+  picks: { kagan: { v: 50, locked: false }, sinem: { v: 50, locked: false } },
   players: { kagan: { ready: false }, sinem: { ready: false } },
 });
+const verdict = u => (u >= 90 ? ['Aynı kafa!', 'Bu konuda tıpatıp aynı düşünüyorsunuz 💘']
+  : u >= 70 ? ['Çok yakınsınız', 'Ufak bir fark var, o kadar.']
+  : u >= 45 ? ['Ortası bulunur', 'Biraz konuşursanız anlaşırsınız.']
+  : u >= 20 ? ['Bu konu tartışılır', 'Burada fikirleriniz epey ayrılıyor 😅']
+  : ['Zıt kutuplar!', 'Bunu bir kahve eşliğinde konuşmanız lazım 😄']);
+
+/* ---------------- sorular (CSV) ---------------- */
+let TOPICS = null;
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); f = '';
+      if (row.some(x => x !== '')) rows.push(row);
+      row = [];
+    } else f += ch;
+  }
+  row.push(f);
+  if (row.some(x => x !== '')) rows.push(row);
+  return rows;
+}
+async function loadQuestions() {
+  if (TOPICS) return TOPICS;
+  const res = await fetch(QURL, { cache: 'no-cache' });
+  if (!res.ok) throw new Error('csv');
+  const rows = parseCSV((await res.text()).replace(/^\uFEFF/, ''));
+  const head = rows.shift().map(h => h.trim());
+  const col = k => head.indexOf(k);
+  const map = new Map();
+  for (const r of rows) {
+    const name = (r[col('konu')] || '').trim(), soru = (r[col('soru')] || '').trim();
+    if (!name || !soru) continue;
+    if (!map.has(name)) map.set(name, { name, icon: (r[col('ikon')] || '').trim(), sol: (r[col('sol')] || '').trim(), sag: (r[col('sag')] || '').trim(), qs: [] });
+    map.get(name).qs.push(soru);
+  }
+  TOPICS = [...map.values()];
+  return TOPICS;
+}
 
 /* ---------------- Firebase ---------------- */
 let F = null, db = null, ref = null, chatCol = null;
@@ -67,12 +88,13 @@ const root = $('#game'), panel = $('#gPanel'), cv = $('#gDial'), cx2 = cv.getCon
 const chatEl = $('#gChat'), msgsEl = $('#gMsgs'), input = $('#gInput');
 let me = localStorage.getItem('g_me');
 if (!NAMES[me]) me = null;
-let G = null, prevPhase = null, lastKey = '', starting = false, isOpen = false;
+let G = null, prevPhase = null, lastRound = -1, lastKey = '', busy = { start: false, reveal: false }, isOpen = false;
 let unsubRoom = null, unsubChat = null;
 
-const isGiver = () => G && me && G.giver === me;
-const isGuesser = () => G && me && G.giver && G.giver !== me;
-const bothReady = d => d && d.players && d.players.kagan?.ready && d.players.sinem?.ready;
+const bothReady = d => d?.players?.kagan?.ready && d?.players?.sinem?.ready;
+const bothLocked = d => d?.picks?.kagan?.locked && d?.picks?.sinem?.locked;
+const myPick = () => G?.picks?.[me] || {};
+const ptPick = () => G?.picks?.[other(me)] || {};
 
 async function act(fn) {
   try { await fn(); } catch (e) { flash('Bağlantı sorunu, tekrar dene.'); }
@@ -80,109 +102,129 @@ async function act(fn) {
 
 function onRoom() {
   if (G.phase === 'lobby' && bothReady(G)) tryStart();
-  // ibre: tahmin eden sürüklerken kendi değeri esas
-  if (!(dragging || (isGuesser() && G.phase === 'guess'))) needleT = G.needle ?? 50;
-  if (G.phase === 'guess' && prevPhase !== 'guess' && isGuesser()) needleT = G.needle ?? 50;
-  shutT = (G.phase === 'reveal' || (isGiver() && G.phase !== 'lobby')) ? 0 : 1;
-  if (G.phase === 'reveal' && prevPhase && prevPhase !== 'reveal') {
-    const pts = G.last?.pts || 0;
-    if (pts === 4) { sfx().sunrise?.(); setTimeout(burst, 900); }
-    else sfx().crackle?.();
+  if (G.phase === 'play' && bothLocked(G)) tryReveal();
+  if (G.round !== lastRound) {                 // yeni tur: ibrem ortadan başlar
+    lastRound = G.round;
+    myT = myPick().v ?? 50;
+    ptD = 50;
   }
-  if (G.phase === 'guess' && prevPhase === 'clue' && isGuesser()) sfx().crackle?.();
+  if (G.phase === 'reveal') {
+    myT = myPick().v ?? myT;
+    ptT = ptPick().v ?? 50;
+    if (prevPhase === 'play') {
+      ptD = 50;                                // karşı ibre ortadan savrularak açılır
+      const u = G.last?.uyum ?? 0;
+      if (u >= 90) { sfx().sunrise?.(); setTimeout(burst, 800); } else sfx().crackle?.();
+    }
+  }
   prevPhase = G.phase;
-  $('#gScore').textContent = G.round ? `Tur ${G.round} · ${G.total || 0} puan` : '';
-  $('#gLabL').textContent = G.card?.l || '';
-  $('#gLabR').textContent = G.card?.r || '';
+  $('#gScore').textContent = G.played ? `Tur ${G.round} · ortalama uyum %${Math.round(G.sum / G.played)}` : (G.round ? `Tur ${G.round}` : '');
+  $('#gLabL').textContent = G.card?.sol || '';
+  $('#gLabR').textContent = G.card?.sag || '';
   cv.classList.toggle('drag', canDrag());
   renderPanel();
 }
 
 async function tryStart() {
-  if (starting) return;
-  starting = true;
+  if (busy.start) return;
+  busy.start = true;
   try {
+    await loadQuestions();
     await F.runTransaction(db, async tx => {
       const d = (await tx.get(ref)).data();
       if (!d || d.phase !== 'lobby' || !bothReady(d)) return;
-      tx.update(ref, newRound(d, true));
+      tx.update(ref, newRound(d));
     });
-  } catch (e) { /* diğer taraf başlatmış olabilir */ }
-  starting = false;
+  } catch (e) { if (e && e.message === 'csv') flash('Sorular yüklenemedi.'); }
+  busy.start = false;
 }
-function newRound(d, first) {
+function newRound(d) {
+  const round = (d.round || 0) + 1, t = (round - 1) % TOPICS.length, T = TOPICS[t];
+  let used = (d.used || []).filter(k => typeof k === 'string');
+  let pool = T.qs.map((_, i) => i).filter(i => !used.includes(`${t}-${i}`));
+  if (!pool.length) {                          // bu konunun soruları bittiyse konuyu baştan karıştır
+    used = used.filter(k => !k.startsWith(t + '-'));
+    pool = T.qs.map((_, i) => i);
+  }
+  const q = pool[(Math.random() * pool.length) | 0];
   return {
-    phase: 'clue', round: (d.round || 0) + 1,
-    giver: first || !d.giver ? (Math.random() < 0.5 ? 'kagan' : 'sinem') : other(d.giver),
-    card: randCard(d.card), target: randTarget(), clue: '', needle: 50, last: null,
+    phase: 'play', round, last: null, used: [...used, `${t}-${q}`],
+    card: { t, q, name: T.name, icon: T.icon, sol: T.sol, sag: T.sag, text: T.qs[q] },
+    picks: { kagan: { v: 50, locked: false }, sinem: { v: 50, locked: false } },
   };
+}
+async function tryReveal() {
+  if (busy.reveal) return;
+  busy.reveal = true;
+  try {
+    await F.runTransaction(db, async tx => {
+      const d = (await tx.get(ref)).data();
+      if (!d || d.phase !== 'play' || !bothLocked(d)) return;
+      const u = Math.round(100 - Math.abs(d.picks.kagan.v - d.picks.sinem.v));
+      tx.update(ref, { phase: 'reveal', last: { uyum: u }, sum: (d.sum || 0) + u, played: (d.played || 0) + 1 });
+    });
+  } catch (e) { /* diğer taraf açmış olabilir */ }
+  busy.reveal = false;
 }
 
 /* ---------------- panel ---------------- */
 function viewKey() {
   if (!me) return 'who';
   if (!G) return 'load';
-  const p = G.players || {};
-  return [me, G.phase, G.giver, G.round, G.clue, G.target, !!p.kagan?.ready, !!p.sinem?.ready, G.last?.pts, G.total].join('|');
+  return [me, G.phase, G.round, !!myPick().locked, !!ptPick().locked, !!G.players?.kagan?.ready, !!G.players?.sinem?.ready, G.last?.uyum, G.played].join('|');
 }
 function renderPanel(force) {
   const k = viewKey();
   if (k === lastKey && !force) return;
   lastKey = k;
-  const draft = $('#gClue', panel)?.value;
   let h;
   if (!me) h = whoView();
   else if (!G) h = '<p class="g-wait">oda hazırlanıyor…</p>';
   else if (G.phase === 'lobby') h = lobbyView();
-  else if (G.phase === 'clue') h = isGiver() ? clueGiverView() : clueWaitView();
-  else if (G.phase === 'guess') h = guessView();
+  else if (G.phase === 'play') h = playView();
   else h = revealView();
   panel.innerHTML = h + (me && G ? '<p class="g-foot"><button class="g-link" data-act="reset">oyunu sıfırla</button></p>' : '');
-  const ta = $('#gClue', panel);
-  if (ta && draft != null) ta.value = draft;
   updateCompose();
 }
-const quote = () => `<blockquote class="g-clue"><small>${esc(NAMES[G.giver])}’ın senaryosu</small>${esc(G.clue)}</blockquote>`;
-
+const dot = k => `<i class="g-dot" style="background:${COL[k]}"></i>`;
+function topicBar() {
+  const n = TOPICS ? TOPICS.length : 6, cur = G.card?.t ?? 0;
+  const items = (TOPICS || []).map((T, i) => `<span class="${i === cur ? 'on' : ''}" title="${esc(T.name)}">${esc(T.icon || '•')}</span>`).join('');
+  return `<div class="g-topics" aria-label="Konular">${items || '•'.repeat(n)}</div>`;
+}
+function card() {
+  const c = G.card || {};
+  return `<div class="g-card"><span class="g-tag">${esc(c.icon)} ${esc(c.name)}</span><p class="g-q">${esc(c.text)}</p>
+    <div class="g-ends"><span>← ${esc(c.sol)}</span><span>${esc(c.sag)} →</span></div></div>`;
+}
 function whoView() {
-  return `<p class="g-kicker">iki kişilik oyun</p><h3>Sen kimsin?</h3>
-    <div class="g-row"><button class="w-btn" data-act="me-kagan">Kağan</button><button class="w-btn" data-act="me-sinem">Sinem</button></div>`;
+  return `<h3>Sen kimsin?</h3><p class="g-lead">Bu cihazda hatırlanacak.</p>
+    <div class="g-row"><button class="g-btn" data-act="me-kagan">${dot('kagan')} Kağan</button><button class="g-btn" data-act="me-sinem">${dot('sinem')} Sinem</button></div>`;
 }
 function lobbyView() {
   const p = G.players || {};
-  const chip = k => `<span class="g-chip ${p[k]?.ready ? 'on' : ''}">${NAMES[k]}${k === me ? ' <em>(sen)</em>' : ''}<i>${p[k]?.ready ? 'hazır ✓' : 'bekleniyor…'}</i></span>`;
-  return `<p class="g-kicker">iki kişilik oyun</p><h3>Hazır mısınız?</h3>
-    <p class="g-lead">Sırayla biriniz gizli bir sayı görür ve ona göre bir senaryo yazar. Diğeri bordo ibreyi tam o noktaya getirmeye çalışır.</p>
+  const chip = k => `<span class="g-chip ${p[k]?.ready ? 'on' : ''}">${dot(k)}<b>${NAMES[k]}${k === me ? ' <em>(sen)</em>' : ''}</b><i>${p[k]?.ready ? 'hazır ✓' : 'bekleniyor…'}</i></span>`;
+  return `<h3>Hazır mısınız?</h3>
+    <p class="g-lead">Her turda farklı bir konudan bir soru gelir. İkiniz de aynı anda kendi ibrenizi ayarlayıp kilitlersiniz. İkiniz de kilitleyince iki ibre birlikte açılır.</p>
     <div class="g-chips">${chip('kagan')}${chip('sinem')}</div>
-    <button class="w-btn big" data-act="ready">${p[me]?.ready ? 'Vazgeç' : 'Hazırım'}</button>
-    <p class="g-small">${G.total ? `şimdiye kadar ${G.total} puan · ` : ''}<button class="g-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`;
+    <button class="g-btn big" data-act="ready">${p[me]?.ready ? 'Vazgeç' : 'Hazırım'}</button>
+    <p class="g-small">${G.played ? `şimdiye kadar ${G.played} tur · ortalama uyum %${Math.round(G.sum / G.played)} · ` : ''}<button class="g-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`;
 }
-function clueGiverView() {
-  return `<p class="g-kicker">sıra sende · tur ${G.round}</p>
-    <h3>Gizli sayın: <em>%${Math.round(G.target)}</em></h3>
-    <p class="g-lead">İbre <b>${esc(G.card.l)}</b> ile <b>${esc(G.card.r)}</b> arasında tam bu noktaya gelmeli. ${NAMES[other(me)]} burayı bulsun diye bir senaryo yaz.</p>
-    <textarea id="gClue" maxlength="220" rows="3" placeholder="Mesela: Sevgilisinin telefonunu gizlice karıştırmak…"></textarea>
-    <div class="g-row"><button class="w-btn ghost" data-act="card">Kartı değiştir</button><button class="w-btn" data-act="send">Gönder</button></div>`;
-}
-function clueWaitView() {
-  return `<p class="g-kicker">tur ${G.round}</p>
-    <h3>${NAMES[G.giver]} senaryosunu yazıyor<span class="g-dots"><i></i><i></i><i></i></span></h3>
-    <p class="g-lead">Gizli sayı sadece onda. Uçlar: <b>${esc(G.card.l)}</b> ↔ <b>${esc(G.card.r)}</b></p>`;
-}
-function guessView() {
-  return isGuesser()
-    ? `<p class="g-kicker">tahmin sırası sende · tur ${G.round}</p>${quote()}
-       <p class="g-lead">İbreyi sürükle. Emin olunca kilitle.</p>
-       <button class="w-btn big" data-act="lock">Kilitle</button>`
-    : `<p class="g-kicker">tur ${G.round}</p>${quote()}
-       <p class="g-lead">${NAMES[other(me)]} düşünüyor<span class="g-dots"><i></i><i></i><i></i></span> İbreyi canlı izliyorsun.</p>`;
+function playView() {
+  const mine = myPick(), pt = ptPick(), o = other(me);
+  const ptLine = pt.locked ? `${NAMES[o]} kilitledi ✓` : `${NAMES[o]} düşünüyor<span class="g-dots"><i></i><i></i><i></i></span>`;
+  return `${topicBar()}${card()}
+    <p class="g-status"><span>${dot(me)} ${mine.locked ? 'kilitledin ✓' : 'ibreni sürükle'}</span><span>${dot(o)} ${ptLine}</span></p>
+    <button class="g-btn big ${mine.locked ? 'ghost' : ''}" data-act="lock">${mine.locked ? 'Kilidi aç' : 'Kilitle'}</button>
+    <p class="g-small">${NAMES[o]}’ın ibresi ikiniz de kilitleyince görünecek.</p>`;
 }
 function revealView() {
-  const pts = G.last?.pts || 0, [t1, t2] = RESULT[pts];
-  return `<p class="g-kicker">tur ${G.round} sonucu</p>${quote()}
-    <div class="g-result p${pts}"><b>+${pts}</b><span>${t1}</span></div>
-    <p class="g-lead">${t2} <small>(hedef %${Math.round(G.target)}, ibre %${Math.round(G.needle)})</small></p>
-    <button class="w-btn big" data-act="next">Sonraki tur</button>`;
+  const u = G.last?.uyum ?? 0, [t1, t2] = verdict(u);
+  return `${topicBar()}${card()}
+    <div class="g-result"><b>%${u}</b><span>uyum</span></div>
+    <p class="g-verdict"><strong>${t1}</strong> ${t2}</p>
+    <p class="g-status"><span>${dot('kagan')} Kağan</span><span>${dot('sinem')} Sinem</span></p>
+    <button class="g-btn big" data-act="next">Sonraki soru</button>`;
 }
 
 panel.addEventListener('click', e => {
@@ -192,153 +234,130 @@ panel.addEventListener('click', e => {
   if (a === 'me-kagan' || a === 'me-sinem' || a === 'swap') {
     me = a === 'swap' ? other(me) : a.slice(3);
     localStorage.setItem('g_me', me);
-    lastKey = '';
+    lastKey = ''; lastRound = -1;
     if (G) onRoom(); else renderPanel(true);
     return;
   }
   if (!G) return;
   if (a === 'ready') act(() => F.updateDoc(ref, { [`players.${me}.ready`]: !G.players?.[me]?.ready }));
-  if (a === 'card') act(() => F.updateDoc(ref, { card: randCard(G.card) }));
-  if (a === 'send') {
-    const t = $('#gClue', panel).value.trim();
-    if (!t) { flash('Önce bir senaryo yaz.'); return; }
-    act(() => F.updateDoc(ref, { clue: t.slice(0, 220), phase: 'guess', needle: 50 }));
+  if (a === 'lock') {
+    const lock = !myPick().locked;
+    if (!lock && bothLocked(G)) return;
+    act(() => F.updateDoc(ref, { [`picks.${me}.v`]: Math.round(myT * 10) / 10, [`picks.${me}.locked`]: lock }));
   }
-  if (a === 'lock') lockIn();
-  if (a === 'next') act(() => F.runTransaction(db, async tx => {
-    const d = (await tx.get(ref)).data();
-    if (d && d.phase === 'reveal') tx.update(ref, newRound(d, false));
-  }));
-  if (a === 'reset' && confirm('Oyunu sıfırlayalım mı? Puanlar silinir.')) act(() => F.setDoc(ref, fresh()));
+  if (a === 'next') act(async () => {
+    await loadQuestions();
+    await F.runTransaction(db, async tx => {
+      const d = (await tx.get(ref)).data();
+      if (d && d.phase === 'reveal') tx.update(ref, newRound(d));
+    });
+  });
+  if (a === 'reset' && confirm('Oyunu sıfırlayalım mı? Puanlar ve sorular baştan başlar.')) act(() => F.setDoc(ref, fresh()));
 });
 
-function lockIn() {
-  const v = Math.round(needleT * 10) / 10;
-  act(() => F.runTransaction(db, async tx => {
-    const d = (await tx.get(ref)).data();
-    if (!d || d.phase !== 'guess') return;
-    const pts = points(v, d.target);
-    tx.update(ref, { phase: 'reveal', needle: v, last: { pts, by: me }, total: (d.total || 0) + pts });
-  }));
-}
-
-/* ---------------- çark ---------------- */
+/* ---------------- kadran ---------------- */
 let W = 0, H = 0, dpr = 1, CX = 0, CY = 0, R = 0;
-let needleT = 50, needleD = 50, shutT = 1, shutD = 1, dragging = false, raf = 0;
-let sparks = [];
+let myT = 50, myD = 50, ptT = 50, ptD = 50, dragging = false, raf = 0, sparks = [];
 function sizeDial() {
   const box = cv.parentElement;
-  W = box.clientWidth; H = Math.round(W * 0.6);
+  W = box.clientWidth; H = Math.round(W * 0.56);
   dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   cv.style.height = H + 'px';
-  CX = W / 2; CY = H * 0.93; R = Math.min(W * 0.45, H * 0.82);
+  CX = W / 2; CY = H * 0.94; R = Math.min(W * 0.46, H * 0.88);
 }
 const angOf = v => Math.PI * (1 + v / 100);
-function wedge(c, a0, a1, r, col) {
-  c.beginPath(); c.moveTo(CX, CY); c.arc(CX, CY, r, angOf(a0), angOf(a1)); c.closePath();
-  c.fillStyle = col; c.fill();
+const pt = (v, r) => [CX + Math.cos(angOf(v)) * r, CY + Math.sin(angOf(v)) * r];
+function drawNeedle(c, v, color, label) {
+  const L = R * 0.82, [x, y] = pt(v, L);
+  c.lineCap = 'round';
+  c.strokeStyle = color; c.lineWidth = Math.max(3, R * 0.016);
+  c.beginPath(); c.moveTo(CX, CY); c.lineTo(x, y); c.stroke();
+  const r = Math.max(11, R * 0.055);
+  c.beginPath(); c.arc(x, y, r, 0, TAU);
+  c.fillStyle = color; c.fill();
+  c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
+  c.fillStyle = '#fff'; c.font = `600 ${r * 1.05}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(label, x, y + 0.5);
 }
 function drawDial() {
   const c = cx2;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
-  // gövde
-  c.beginPath(); c.arc(CX, CY, R + 18, Math.PI, 0); c.closePath();
-  const body = c.createLinearGradient(0, CY - R, 0, CY);
-  body.addColorStop(0, '#3a0b18'); body.addColorStop(1, '#16040a');
-  c.fillStyle = body; c.fill();
-  c.lineWidth = 2; c.strokeStyle = '#c9a26b'; c.stroke();
-  // kadran
+  // yüz: beyaz, iki uca doğru çok hafif renk
   c.save();
-  c.beginPath(); c.arc(CX, CY, R, Math.PI, 0); c.closePath(); c.clip();
-  c.fillStyle = '#f6ece3'; c.fillRect(CX - R, CY - R, R * 2, R);
-  c.strokeStyle = 'rgba(43,10,18,.22)'; c.lineWidth = 1.5;
+  c.beginPath(); c.arc(CX, CY, R, Math.PI, 0); c.closePath();
+  const g = c.createLinearGradient(CX - R, 0, CX + R, 0);
+  g.addColorStop(0, '#eef4f9'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#fbeef1');
+  c.shadowColor = 'rgba(80, 40, 50, .10)'; c.shadowBlur = 28; c.shadowOffsetY = 8;
+  c.fillStyle = g; c.fill();
+  c.restore();
+  c.lineWidth = 1.5; c.strokeStyle = '#e6dde0';
+  c.beginPath(); c.arc(CX, CY, R, Math.PI, 0); c.closePath(); c.stroke();
+  // çentikler ve orta çizgi
+  c.strokeStyle = '#d8ced1'; c.lineWidth = 1.2;
   for (let v = 0; v <= 100; v += 5) {
-    const a = angOf(v), r0 = v % 25 === 0 ? R * 0.88 : R * 0.93;
-    c.beginPath(); c.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0); c.lineTo(CX + Math.cos(a) * R, CY + Math.sin(a) * R); c.stroke();
+    const [x0, y0] = pt(v, v % 25 === 0 ? R * 0.9 : R * 0.94), [x1, y1] = pt(v, R * 0.985);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
   }
-  if (G && G.phase !== 'lobby' && shutD < 0.995) {
-    const t = G.target;
-    for (const [w, p] of [...BANDS].reverse()) wedge(c, t - w, t + w, R, BAND_COL[p]);
-    c.fillStyle = '#4a0e1d'; c.font = `600 ${Math.max(11, R * 0.075)}px Cinzel, serif`;
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    [[-12, 2], [-6, 3], [0, 4], [6, 3], [12, 2]].forEach(([o, p]) => {
-      const a = angOf(t + o);
-      c.fillText(p, CX + Math.cos(a) * R * 0.8, CY + Math.sin(a) * R * 0.8);
-    });
-  }
-  // kapak: tahmin eden için kapalı, sonuçta yana dönerek açılır
-  if (shutD > 0.002) {
-    c.save();
-    c.translate(CX, CY); c.rotate((1 - shutD) * Math.PI);
-    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R + 1, Math.PI, TAU); c.closePath();
-    const g = c.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
-    g.addColorStop(0, '#8e1b36'); g.addColorStop(1, '#4a0e1d');
-    c.fillStyle = g; c.fill();
-    c.strokeStyle = 'rgba(201,162,107,.35)'; c.lineWidth = 1;
-    for (let k = 1; k < 4; k++) { c.beginPath(); c.arc(0, 0, R * k / 4, Math.PI, TAU); c.stroke(); }
-    c.fillStyle = 'rgba(246,236,227,.85)'; c.font = `400 ${R * 0.32}px "Pinyon Script", cursive`;
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('?', 0, -R * 0.55);
-    c.restore();
-  }
-  c.restore();
-  // ibre
-  const a = angOf(needleD), L = R * 0.9;
-  c.save();
-  c.lineCap = 'round';
-  c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 8; c.shadowOffsetY = 3;
-  c.strokeStyle = '#8e1b36'; c.lineWidth = Math.max(6, R * 0.035);
-  c.beginPath(); c.moveTo(CX, CY); c.lineTo(CX + Math.cos(a) * L, CY + Math.sin(a) * L); c.stroke();
-  c.shadowColor = 'transparent';
-  c.strokeStyle = 'rgba(255,200,210,.35)'; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(CX, CY); c.lineTo(CX + Math.cos(a) * L, CY + Math.sin(a) * L); c.stroke();
-  c.beginPath(); c.arc(CX, CY, R * 0.12, 0, TAU);
-  const hub = c.createRadialGradient(CX - R * 0.03, CY - R * 0.04, 0, CX, CY, R * 0.12);
-  hub.addColorStop(0, '#c0304f'); hub.addColorStop(1, '#5c1226');
-  c.fillStyle = hub; c.fill(); c.lineWidth = 2; c.strokeStyle = '#c9a26b'; c.stroke();
-  c.restore();
-  // kıvılcımlar
-  if (sparks.length) {
-    c.globalCompositeOperation = 'lighter';
-    for (let i = sparks.length - 1; i >= 0; i--) {
-      const s = sparks[i];
-      s.x += s.vx; s.y += s.vy; s.vy += 0.06; s.life -= 0.014;
-      if (s.life <= 0) { sparks.splice(i, 1); continue; }
-      c.fillStyle = `rgba(255,${(180 + 60 * s.life) | 0},140,${s.life})`;
-      c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill();
+  c.setLineDash([3, 5]); c.strokeStyle = '#e4dadd';
+  c.beginPath(); c.moveTo(CX, CY); c.lineTo(CX, CY - R * 0.86); c.stroke();
+  c.setLineDash([]);
+  const reveal = G && G.phase === 'reveal';
+  // sonuç: iki ibre arasındaki fark yumuşak bir dilimle gösterilir
+  if (reveal && me) {
+    const a0 = Math.min(myD, ptD), a1 = Math.max(myD, ptD);
+    if (a1 - a0 > 0.3) {
+      c.beginPath(); c.moveTo(CX, CY); c.arc(CX, CY, R * 0.98, angOf(a0), angOf(a1)); c.closePath();
+      c.fillStyle = 'rgba(192, 48, 79, .08)'; c.fill();
+      c.strokeStyle = 'rgba(192, 48, 79, .35)'; c.lineWidth = 3;
+      c.beginPath(); c.arc(CX, CY, R * 0.98, angOf(a0), angOf(a1)); c.stroke();
     }
-    c.globalCompositeOperation = 'source-over';
   }
+  if (me && G && G.phase !== 'lobby') {
+    const o = other(me);
+    if (reveal) drawNeedle(c, ptD, COL[o], NAMES[o][0]);
+    drawNeedle(c, myD, COL[me], NAMES[me][0]);
+  }
+  // göbek
+  c.beginPath(); c.arc(CX, CY, R * 0.06, 0, TAU);
+  c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#d8ced1'; c.stroke();
+  // tam uyumda konfeti
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.x += s.vx; s.y += s.vy; s.vy += 0.08; s.life -= 0.012;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    c.globalAlpha = s.life; c.fillStyle = s.col;
+    c.fillRect(s.x - s.r, s.y - s.r * 0.5, s.r * 2, s.r);
+  }
+  c.globalAlpha = 1;
 }
 function burst() {
-  const a = angOf(needleD);
-  const x = CX + Math.cos(a) * R * 0.9, y = CY + Math.sin(a) * R * 0.9;
-  for (let k = 0; k < 70; k++) {
-    const an = rand(0, TAU), sp = rand(1, 5);
-    sparks.push({ x, y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 2, r: rand(1, 2.6), life: 1 });
+  const [x, y] = pt((myD + ptD) / 2, R * 0.82), cols = ['#c0304f', '#2f6690', '#e8b878', '#f2a7b5'];
+  for (let k = 0; k < 80; k++) {
+    const an = rand(0, TAU), sp = rand(1.5, 5.5);
+    sparks.push({ x, y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 2.5, r: rand(2, 4), life: 1, col: cols[k % 4] });
   }
 }
 function loop() {
-  needleD += (needleT - needleD) * (dragging ? 0.5 : 0.14);
-  shutD += (shutT - shutD) * 0.05;
-  if (Math.abs(shutT - shutD) < 0.001) shutD = shutT;
+  myD += (myT - myD) * (dragging ? 0.5 : 0.16);
+  ptD += (ptT - ptD) * 0.06;
   drawDial();
   raf = isOpen ? requestAnimationFrame(loop) : 0;
 }
 
-const canDrag = () => G && G.phase === 'guess' && isGuesser();
+const canDrag = () => !!(me && G && G.phase === 'play' && !myPick().locked);
 let sendT = 0, lastSent = 0;
-function sendNeedle() {
-  const go = () => { lastSent = performance.now(); F.updateDoc(ref, { needle: Math.round(needleT * 10) / 10 }).catch(() => {}); };
+function sendNeedle() {                          // kilitlemeden önce de kayıt: sayfa yenilenirse ibre yerinde kalsın
+  const go = () => { lastSent = performance.now(); F.updateDoc(ref, { [`picks.${me}.v`]: Math.round(myT * 10) / 10 }).catch(() => {}); };
   clearTimeout(sendT);
-  if (performance.now() - lastSent > 130) go(); else sendT = setTimeout(go, 130);
+  if (performance.now() - lastSent > 400) go(); else sendT = setTimeout(go, 400);
 }
 function fromEvent(e) {
   const r = cv.getBoundingClientRect();
   const a = Math.atan2(e.clientY - r.top - CY, e.clientX - r.left - CX);
-  needleT = a > Math.PI / 2 ? 0 : a >= 0 ? 100 : clamp((a + Math.PI) / Math.PI * 100, 0, 100);
+  myT = a > Math.PI / 2 ? 0 : a >= 0 ? 100 : clamp((a + Math.PI) / Math.PI * 100, 0, 100);
   sendNeedle();
 }
 cv.addEventListener('pointerdown', e => {
@@ -350,7 +369,7 @@ cv.addEventListener('pointermove', e => { if (dragging) fromEvent(e); });
 cv.addEventListener('keydown', e => {
   if (!canDrag() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
   e.preventDefault();
-  needleT = clamp(needleT + (e.key === 'ArrowLeft' ? -1 : 1), 0, 100);
+  myT = clamp(myT + (e.key === 'ArrowLeft' ? -1 : 1), 0, 100);
   sendNeedle();
 });
 addEventListener('resize', () => { if (isOpen) sizeDial(); });
@@ -433,17 +452,17 @@ addEventListener('part3:open', async () => {
   document.body.classList.add('in-game');
   sizeDial();
   if (!raf) raf = requestAnimationFrame(loop);
-  lastKey = '';
+  lastKey = ''; lastRound = -1;
   panel.innerHTML = '<p class="g-wait">oyun odası açılıyor…</p>';
   updateCompose();
-  try { await connect(); }
+  try { await Promise.all([connect(), loadQuestions()]); }
   catch (e) {
-    panel.innerHTML = '<p class="g-kicker">bir sorun var</p><h3>Bağlanılamadı</h3><p class="g-lead">İnternetini kontrol edip tekrar aç.</p>';
+    panel.innerHTML = `<h3>Bağlanılamadı</h3><p class="g-lead">${e && e.message === 'csv' ? 'Sorular yüklenemedi.' : 'İnternetini kontrol edip tekrar aç.'}</p>`;
     return;
   }
   if (!isOpen) return;
   unsubRoom = F.onSnapshot(ref, s => {
-    if (!s.exists()) { F.setDoc(ref, fresh()).catch(() => {}); return; }
+    if (!s.exists() || !s.data().picks) { F.setDoc(ref, fresh()).catch(() => {}); return; }   // eski sürümün odası da yenilenir
     G = s.data();
     onRoom();
   }, () => flash('Oyun odasına bağlanılamadı.'));
