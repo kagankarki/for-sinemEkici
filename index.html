@@ -39,7 +39,7 @@
 
   <!-- ============ BÖLÜM SEÇİMİ ============ -->
   <div id="chooser" aria-hidden="true">
-    <p class="ch-kicker">üç bölüm, tek hikâye</p>
+    <p class="ch-kicker">dört bölüm, tek hikâye</p>
     <div class="ch-cards">
       <button class="ch-card" data-part="1">
         <span class="ch-num">I</span>
@@ -55,6 +55,11 @@
         <span class="ch-num">III</span>
         <span class="ch-title">İbre</span>
         <span class="ch-sub">iki ibre, tek soru · çevrimiçi</span>
+      </button>
+      <button class="ch-card" data-part="4">
+        <span class="ch-num">IV</span>
+        <span class="ch-title">Ok mu Nok mu</span>
+        <span class="ch-sub">100 zor soru · çevrimiçi</span>
       </button>
     </div>
   </div>
@@ -87,6 +92,19 @@
       </aside>
     </div>
     <div class="w-toast" id="gToast" role="status"></div>
+  </section>
+
+  <!-- ============ IV · OK MU NOK MU (iki kişilik çevrimiçi oyun) ============ -->
+  <section id="okgame" aria-hidden="true">
+    <header class="g-head">
+      <button class="w-back" type="button" id="oBack">← geri</button>
+      <span class="w-ch">IV</span><span class="w-title">Ok mu Nok mu</span>
+      <span class="g-score" id="oScore"></span>
+    </header>
+    <div class="o-main">
+      <div class="g-panel o-panel" id="oPanel"></div>
+    </div>
+    <div class="w-toast" id="oToast" role="status"></div>
   </section>
 
   <!-- ============ II · 12 DİLEK ============ -->
@@ -201,5 +219,6 @@
   <script src="firebase-config.js"></script>
   <script type="module" src="wishes.js"></script>
   <script type="module" src="game.js"></script>
+  <script type="module" src="okgame.js"></script>
 </body>
 </html>

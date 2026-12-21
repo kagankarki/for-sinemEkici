@@ -1,0 +1,268 @@
+// =====================================================
+//  IV · OK MU NOK MU — iki kişilik çevrimiçi oyun
+//  İkisi de "Hazırım" der → tur başlar. 100 sorudan rastgele biri gelir
+//  (bitince baştan karışır). İkisi de aynı anda gizlice OK ya da NOK seçer;
+//  ikisi de seçince cevaplar birlikte açılır.
+//  Sorular: ok-sorular.csv · Oyun durumu: Firestore → game/okroom
+// =====================================================
+
+const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const QURL = 'ok-sorular.csv';
+const $ = (s, c = document) => c.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sfx = () => window.SITE_SFX || {};
+
+const NAMES = { kagan: 'Kağan', sinem: 'Sinem' };
+const COL = { kagan: '#2f6690', sinem: '#c0304f' };
+const other = k => (k === 'kagan' ? 'sinem' : 'kagan');
+const LABEL = { ok: 'OK', nok: 'NOK' };
+const fresh = () => ({
+  phase: 'lobby', round: 0, card: null, used: [], same: 0, played: 0,
+  picks: { kagan: '', sinem: '' },
+  oks: { kagan: 0, sinem: 0 },
+  players: { kagan: { ready: false }, sinem: { ready: false } },
+});
+
+/* ---------------- sorular (CSV) ---------------- */
+let QS = null;
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); f = '';
+      if (row.some(x => x !== '')) rows.push(row);
+      row = [];
+    } else f += ch;
+  }
+  row.push(f);
+  if (row.some(x => x !== '')) rows.push(row);
+  return rows;
+}
+async function loadQuestions() {
+  if (QS) return QS;
+  const res = await fetch(QURL, { cache: 'no-cache' });
+  if (!res.ok) throw new Error('csv');
+  const rows = parseCSV((await res.text()).replace(/^\uFEFF/, ''));
+  const head = rows.shift().map(h => h.trim());
+  const ck = head.indexOf('konu'), cs = head.indexOf('soru');
+  QS = rows.map(r => ({ konu: (r[ck] || '').trim(), text: (r[cs] || '').trim() })).filter(x => x.text);
+  if (!QS.length) throw new Error('csv');
+  return QS;
+}
+
+/* ---------------- Firebase ---------------- */
+let F = null, db = null, ref = null;
+async function connect() {
+  if (ref) return;
+  const cfg = window.FIREBASE_CONFIG;
+  if (!cfg) throw new Error('nocfg');
+  const [A, FS] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js')]);
+  F = FS;
+  const app = A.getApps().length ? A.getApp() : A.initializeApp(cfg);
+  db = F.getFirestore(app);
+  ref = F.doc(db, 'game', 'okroom');
+}
+
+/* ---------------- durum ---------------- */
+const root = $('#okgame'), panel = $('#oPanel');
+let me = localStorage.getItem('g_me');           // İbre ile aynı kimlik
+if (!NAMES[me]) me = null;
+let G = null, prevPhase = null, lastKey = '', busy = { start: false, reveal: false }, isOpen = false, unsub = null;
+
+const bothReady = d => d?.players?.kagan?.ready && d?.players?.sinem?.ready;
+const bothPicked = d => !!(d?.picks?.kagan && d?.picks?.sinem);
+const myPick = () => G?.picks?.[me] || '';
+const ptPick = () => G?.picks?.[other(me)] || '';
+
+async function act(fn) {
+  try { await fn(); } catch (e) { flash('Bağlantı sorunu, tekrar dene.'); }
+}
+
+function onRoom() {
+  if (G.phase === 'lobby' && bothReady(G)) tryStart();
+  if (G.phase === 'play' && bothPicked(G)) tryReveal();
+  if (G.phase === 'reveal' && prevPhase === 'play') {
+    if (G.picks.kagan === G.picks.sinem) sfx().sunrise?.(); else sfx().crackle?.();
+  }
+  prevPhase = G.phase;
+  $('#oScore').textContent = G.played ? `Tur ${G.round} · aynı cevap ${G.same}/${G.played}` : (G.round ? `Tur ${G.round}` : '');
+  render();
+}
+
+async function tryStart() {
+  if (busy.start) return;
+  busy.start = true;
+  try {
+    await loadQuestions();
+    await F.runTransaction(db, async tx => {
+      const d = (await tx.get(ref)).data();
+      if (!d || d.phase !== 'lobby' || !bothReady(d)) return;
+      tx.update(ref, newRound(d));
+    });
+  } catch (e) { if (e && e.message === 'csv') flash('Sorular yüklenemedi.'); }
+  busy.start = false;
+}
+function newRound(d) {
+  let used = (d.used || []).filter(i => Number.isInteger(i) && i < QS.length);
+  let pool = QS.map((_, i) => i).filter(i => !used.includes(i));
+  if (!pool.length) { used = []; pool = QS.map((_, i) => i); }   // 100 soru bitti: baştan karıştır
+  const i = pool[(Math.random() * pool.length) | 0];
+  return {
+    phase: 'play', round: (d.round || 0) + 1, used: [...used, i],
+    card: { i, konu: QS[i].konu, text: QS[i].text },
+    picks: { kagan: '', sinem: '' },
+  };
+}
+async function tryReveal() {
+  if (busy.reveal) return;
+  busy.reveal = true;
+  try {
+    await F.runTransaction(db, async tx => {
+      const d = (await tx.get(ref)).data();
+      if (!d || d.phase !== 'play' || !bothPicked(d)) return;
+      const k = d.picks.kagan, s = d.picks.sinem, oks = d.oks || {};
+      tx.update(ref, {
+        phase: 'reveal', played: (d.played || 0) + 1, same: (d.same || 0) + (k === s ? 1 : 0),
+        oks: { kagan: (oks.kagan || 0) + (k === 'ok' ? 1 : 0), sinem: (oks.sinem || 0) + (s === 'ok' ? 1 : 0) },
+      });
+    });
+  } catch (e) { /* diğer taraf açmış olabilir */ }
+  busy.reveal = false;
+}
+
+/* ---------------- görünüm ---------------- */
+function viewKey() {
+  if (!me) return 'who';
+  if (!G) return 'load';
+  return [me, G.phase, G.round, myPick(), !!ptPick(), !!G.players?.kagan?.ready, !!G.players?.sinem?.ready, G.played].join('|');
+}
+function render(force) {
+  const k = viewKey();
+  if (k === lastKey && !force) return;
+  lastKey = k;
+  let h;
+  if (!me) h = whoView();
+  else if (!G) h = '<p class="g-wait">oda hazırlanıyor…</p>';
+  else if (G.phase === 'lobby') h = lobbyView();
+  else if (G.phase === 'play') h = playView();
+  else h = revealView();
+  panel.innerHTML = h + (me && G ? '<p class="g-foot"><button class="g-link" data-act="reset">oyunu sıfırla</button></p>' : '');
+}
+const dot = k => `<i class="g-dot" style="background:${COL[k]}"></i>`;
+function card() {
+  const c = G.card || {};
+  return `<div class="o-card"><span class="g-tag">${esc(c.konu)}</span><p class="o-q">${esc(c.text)}</p><p class="o-ask">OK mu, NOK mu?</p></div>`;
+}
+function whoView() {
+  return `<h3>Sen kimsin?</h3><p class="g-lead">Bu cihazda hatırlanacak.</p>
+    <div class="g-row"><button class="g-btn" data-act="me-kagan">${dot('kagan')} Kağan</button><button class="g-btn" data-act="me-sinem">${dot('sinem')} Sinem</button></div>`;
+}
+function lobbyView() {
+  const p = G.players || {};
+  const chip = k => `<span class="g-chip ${p[k]?.ready ? 'on' : ''}">${dot(k)}<b>${NAMES[k]}${k === me ? ' <em>(sen)</em>' : ''}</b><i>${p[k]?.ready ? 'hazır ✓' : 'bekleniyor…'}</i></span>`;
+  const pct = k => Math.round(((G.oks?.[k] || 0) / G.played) * 100);
+  const stats = G.played
+    ? `şimdiye kadar ${G.played} soru · ${G.same} kez aynı cevap<br>Kağan %${pct('kagan')} · Sinem %${pct('sinem')} oranında OK dedi`
+    : '';
+  return `<h3>Hazır mısınız?</h3>
+    <p class="g-lead">Her turda zor bir soru gelir. İkiniz de gizlice <b>OK</b> ya da <b>NOK</b> seçersiniz. İkiniz de seçince cevaplar birlikte açılır.</p>
+    <div class="g-chips">${chip('kagan')}${chip('sinem')}</div>
+    <button class="g-btn big" data-act="ready">${p[me]?.ready ? 'Vazgeç' : 'Hazırım'}</button>
+    <p class="g-small">${stats}${stats ? '<br>' : ''}<button class="g-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`;
+}
+function playView() {
+  const mine = myPick(), o = other(me);
+  const ptLine = ptPick() ? `${NAMES[o]} seçti ✓` : `${NAMES[o]} düşünüyor<span class="g-dots"><i></i><i></i><i></i></span>`;
+  return `${card()}
+    <div class="o-choices">
+      <button class="o-pick ok ${mine === 'ok' ? 'on' : ''} ${mine === 'nok' ? 'off' : ''}" data-act="pick-ok"><b>OK</b><span>olur, sorun yok</span></button>
+      <button class="o-pick nok ${mine === 'nok' ? 'on' : ''} ${mine === 'ok' ? 'off' : ''}" data-act="pick-nok"><b>NOK</b><span>olmaz, kabul etmem</span></button>
+    </div>
+    <p class="g-status"><span>${dot(me)} ${mine ? 'seçtin ✓' : 'seçimini yap'}</span><span>${dot(o)} ${ptLine}</span></p>
+    <p class="g-small">${mine ? `${NAMES[o]} seçene kadar fikrini değiştirebilirsin.` : `${NAMES[o]}’ın cevabı ikiniz de seçince görünecek.`}</p>`;
+}
+function revealView() {
+  const k = G.picks?.kagan, s = G.picks?.sinem, same = k === s;
+  const col = (who, v, d) => `<div class="o-res" style="--d:${d}s">${dot(who)}<span>${NAMES[who]}${who === me ? ' <em>(sen)</em>' : ''}</span><b class="o-stamp ${v}">${LABEL[v] || '?'}</b></div>`;
+  return `${card()}
+    <div class="o-reveal">${col('kagan', k, 0.15)}${col('sinem', s, 0.45)}</div>
+    <p class="g-verdict"><strong>${same ? 'Aynı cevap! 💘' : 'Burada ayrıldınız 😅'}</strong> ${same
+      ? (k === 'ok' ? 'İkiniz de “olur” dediniz.' : 'İkiniz de “olmaz” dediniz.')
+      : 'Bunu bir kahve eşliğinde konuşmanız lazım.'}</p>
+    <button class="g-btn big" data-act="next">Sonraki soru</button>`;
+}
+
+panel.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'me-kagan' || a === 'me-sinem' || a === 'swap') {
+    me = a === 'swap' ? other(me) : a.slice(3);
+    localStorage.setItem('g_me', me);
+    lastKey = '';
+    if (G) onRoom(); else render(true);
+    return;
+  }
+  if (!G) return;
+  if (a === 'ready') act(() => F.updateDoc(ref, { [`players.${me}.ready`]: !G.players?.[me]?.ready }));
+  if (a === 'pick-ok' || a === 'pick-nok') {
+    if (G.phase !== 'play' || bothPicked(G)) return;
+    const v = a.slice(5);
+    act(() => F.updateDoc(ref, { [`picks.${me}`]: myPick() === v ? '' : v }));
+  }
+  if (a === 'next') act(async () => {
+    await loadQuestions();
+    await F.runTransaction(db, async tx => {
+      const d = (await tx.get(ref)).data();
+      if (d && d.phase === 'reveal') tx.update(ref, newRound(d));
+    });
+  });
+  if (a === 'reset' && confirm('Oyunu sıfırlayalım mı? Puanlar ve sorular baştan başlar.')) act(() => F.setDoc(ref, fresh()));
+});
+
+/* ---------------- bildirim ---------------- */
+let flashT = 0;
+function flash(text) {
+  const t = $('#oToast');
+  t.textContent = text; t.classList.add('show');
+  clearTimeout(flashT); flashT = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+/* ---------------- aç / kapat ---------------- */
+addEventListener('part4:open', async () => {
+  isOpen = true;
+  me = NAMES[localStorage.getItem('g_me')] ? localStorage.getItem('g_me') : me;
+  root.classList.add('open');
+  root.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('in-game');
+  lastKey = '';
+  panel.innerHTML = '<p class="g-wait">oyun odası açılıyor…</p>';
+  try { await Promise.all([connect(), loadQuestions()]); }
+  catch (e) {
+    panel.innerHTML = `<h3>Bağlanılamadı</h3><p class="g-lead">${e && e.message === 'csv' ? 'Sorular yüklenemedi.' : 'İnternetini kontrol edip tekrar aç.'}</p>`;
+    return;
+  }
+  if (!isOpen) return;
+  unsub = F.onSnapshot(ref, s => {
+    if (!s.exists() || !s.data().picks) { F.setDoc(ref, fresh()).catch(() => {}); return; }
+    G = s.data();
+    onRoom();
+  }, () => flash('Oyun odasına bağlanılamadı.'));
+  if (!me) render(true);
+});
+$('#oBack').addEventListener('click', () => {
+  isOpen = false;
+  if (G && me && G.phase === 'lobby' && G.players?.[me]?.ready) F.updateDoc(ref, { [`players.${me}.ready`]: false }).catch(() => {});
+  unsub?.(); unsub = null;
+  G = null; prevPhase = null;
+  root.classList.remove('open');
+  root.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('in-game');
+  dispatchEvent(new CustomEvent('part4:close'));
+});

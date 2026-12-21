@@ -864,7 +864,7 @@
       dispatchEvent(new CustomEvent(`part${card.dataset.part}:open`));
     }
   }));
-  ['part2:close', 'part3:close'].forEach(ev => addEventListener(ev, () => {
+  ['part2:close', 'part3:close', 'part4:close'].forEach(ev => addEventListener(ev, () => {
     document.body.classList.remove('in-overlay');
     showChooser();
   }));
