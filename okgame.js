@@ -3,7 +3,7 @@
 //  İkisi de "Hazırım" der → tur başlar. 100 sorudan rastgele biri gelir
 //  (bitince baştan karışır). İkisi de aynı anda gizlice OK ya da NOK seçer;
 //  ikisi de seçince cevaplar birlikte açılır.
-//  Sorular: ok-sorular.csv · Oyun durumu: Firestore → game/okroom
+//  Sorular: ok-sorular.csv · Oyun durumu: Firestore → game/okroom (+ chat)
 // =====================================================
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -57,7 +57,7 @@ async function loadQuestions() {
 }
 
 /* ---------------- Firebase ---------------- */
-let F = null, db = null, ref = null;
+let F = null, db = null, ref = null, chatCol = null;
 async function connect() {
   if (ref) return;
   const cfg = window.FIREBASE_CONFIG;
@@ -67,13 +67,15 @@ async function connect() {
   const app = A.getApps().length ? A.getApp() : A.initializeApp(cfg);
   db = F.getFirestore(app);
   ref = F.doc(db, 'game', 'okroom');
+  chatCol = F.collection(db, 'game', 'okroom', 'chat');
 }
 
 /* ---------------- durum ---------------- */
 const root = $('#okgame'), panel = $('#oPanel');
 let me = localStorage.getItem('g_me');           // İbre ile aynı kimlik
 if (!NAMES[me]) me = null;
-let G = null, prevPhase = null, lastKey = '', busy = { start: false, reveal: false }, isOpen = false, unsub = null;
+let G = null, prevPhase = null, lastKey = '', busy = { start: false, reveal: false }, isOpen = false, unsub = null, unsubChat = null;
+const chatEl = $('#oChat'), msgsEl = $('#oMsgs'), input = $('#oInput');
 
 const bothReady = d => d?.players?.kagan?.ready && d?.players?.sinem?.ready;
 const bothPicked = d => !!(d?.picks?.kagan && d?.picks?.sinem);
@@ -153,6 +155,7 @@ function render(force) {
   else if (G.phase === 'play') h = playView();
   else h = revealView();
   panel.innerHTML = h + (me && G ? '<p class="g-foot"><button class="g-link" data-act="reset">oyunu sıfırla</button></p>' : '');
+  updateCompose();
 }
 const dot = k => `<i class="g-dot" style="background:${COL[k]}"></i>`;
 function card() {
@@ -226,6 +229,68 @@ panel.addEventListener('click', e => {
   if (a === 'reset' && confirm('Oyunu sıfırlayalım mı? Puanlar ve sorular baştan başlar.')) act(() => F.setDoc(ref, fresh()));
 });
 
+/* ---------------- sohbet (yanıtlanabilir) ---------------- */
+let msgs = [], seen = null, unread = 0, replyTo = null, chatShown = false;
+const mobile = () => matchMedia('(max-width: 900px)').matches;
+const chatVisible = () => !mobile() || chatShown;
+const hhmm = ts => { const d = ts?.toDate ? ts.toDate() : null; return d ? d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : ''; };
+
+function renderChat(snap) {
+  const nearBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
+  msgs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+  let mineNew = false, theirNew = 0;
+  if (seen) for (const m of msgs) if (!seen.has(m.id)) { if (m.from === me) mineNew = true; else theirNew++; }
+  seen = new Set(msgs.map(m => m.id));
+  if (theirNew) { sfx().crackle?.(); if (!chatVisible()) { unread += theirNew; showUnread(); } }
+  msgsEl.innerHTML = msgs.length ? msgs.map(m => `
+    <div class="g-msg ${m.from === me ? 'me' : 'them'}" id="om-${esc(m.id)}">
+      ${m.reply ? `<button type="button" class="g-quote" data-jump="${esc(m.reply.id)}"><b>${esc(NAMES[m.reply.from] || '')}</b>${esc(m.reply.text)}</button>` : ''}
+      <p>${esc(m.text)}</p>
+      <span class="g-meta">${esc(NAMES[m.from] || '?')} · ${hhmm(m.at)}<button type="button" class="g-rep" data-rep="${esc(m.id)}">↩ yanıtla</button></span>
+    </div>`).join('') : '<p class="g-empty">Henüz mesaj yok. İlk sen yaz 💬</p>';
+  if (nearBottom || mineNew) msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+function showUnread() { const b = $('#oUnread'); b.textContent = unread; b.hidden = !unread; }
+msgsEl.addEventListener('click', e => {
+  const rep = e.target.closest('[data-rep]');
+  if (rep) {
+    const m = msgs.find(x => x.id === rep.dataset.rep);
+    if (!m) return;
+    replyTo = { id: m.id, from: m.from, text: String(m.text).slice(0, 90) };
+    $('#oReplyText').innerHTML = `<b>${esc(NAMES[m.from])}</b> ${esc(replyTo.text)}`;
+    $('#oReplyBar').hidden = false;
+    input.focus();
+    return;
+  }
+  const j = e.target.closest('[data-jump]');
+  if (j) {
+    const el = document.getElementById('om-' + j.dataset.jump);
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl'); }
+  }
+});
+function clearReply() { replyTo = null; $('#oReplyBar').hidden = true; }
+$('#oReplyCancel').addEventListener('click', clearReply);
+$('#oCompose').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || !me || !chatCol) return;
+  const reply = replyTo;
+  input.value = ''; clearReply();
+  F.addDoc(chatCol, { from: me, text: text.slice(0, 300), at: F.serverTimestamp(), reply })
+    .catch(() => { input.value = text; flash('Mesaj gönderilemedi.'); });
+});
+function updateCompose() {
+  input.disabled = !me;
+  input.placeholder = me ? 'Bir şey yaz…' : 'Önce kim olduğunu seç';
+}
+function setChat(show) {
+  chatShown = show;
+  chatEl.classList.toggle('show', show);
+  if (show) { unread = 0; showUnread(); msgsEl.scrollTop = msgsEl.scrollHeight; }
+}
+$('#oChatToggle').addEventListener('click', () => setChat(!chatShown));
+$('#oChatClose').addEventListener('click', () => setChat(false));
+
 /* ---------------- bildirim ---------------- */
 let flashT = 0;
 function flash(text) {
@@ -243,6 +308,7 @@ addEventListener('part4:open', async () => {
   document.body.classList.add('in-game');
   lastKey = '';
   panel.innerHTML = '<p class="g-wait">oyun odası açılıyor…</p>';
+  updateCompose();
   try { await Promise.all([connect(), loadQuestions()]); }
   catch (e) {
     panel.innerHTML = `<h3>Bağlanılamadı</h3><p class="g-lead">${e && e.message === 'csv' ? 'Sorular yüklenemedi.' : 'İnternetini kontrol edip tekrar aç.'}</p>`;
@@ -254,13 +320,15 @@ addEventListener('part4:open', async () => {
     G = s.data();
     onRoom();
   }, () => flash('Oyun odasına bağlanılamadı.'));
+  seen = null;
+  unsubChat = F.onSnapshot(F.query(chatCol, F.orderBy('at'), F.limitToLast(150)), renderChat, () => {});
   if (!me) render(true);
 });
 $('#oBack').addEventListener('click', () => {
   isOpen = false;
   if (G && me && G.phase === 'lobby' && G.players?.[me]?.ready) F.updateDoc(ref, { [`players.${me}.ready`]: false }).catch(() => {});
-  unsub?.(); unsub = null;
-  G = null; prevPhase = null;
+  unsub?.(); unsubChat?.(); unsub = unsubChat = null;
+  G = null; prevPhase = null; setChat(false); clearReply();
   root.classList.remove('open');
   root.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('in-game');

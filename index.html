@@ -100,9 +100,21 @@
       <button class="w-back" type="button" id="oBack">← geri</button>
       <span class="w-ch">IV</span><span class="w-title">Ok mu Nok mu</span>
       <span class="g-score" id="oScore"></span>
+      <button class="g-chat-toggle" type="button" id="oChatToggle">Sohbet <b id="oUnread" hidden>0</b></button>
     </header>
-    <div class="o-main">
-      <div class="g-panel o-panel" id="oPanel"></div>
+    <div class="g-wrap">
+      <div class="o-main">
+        <div class="g-panel o-panel" id="oPanel"></div>
+      </div>
+      <aside class="g-chat" id="oChat">
+        <div class="g-chat-head">Sohbet <button type="button" class="g-chat-close" id="oChatClose" aria-label="Sohbeti kapat">×</button></div>
+        <div class="g-msgs" id="oMsgs"></div>
+        <div class="g-replybar" id="oReplyBar" hidden><span id="oReplyText"></span><button type="button" id="oReplyCancel" aria-label="Yanıtı iptal et">×</button></div>
+        <form class="g-compose" id="oCompose">
+          <input id="oInput" maxlength="300" autocomplete="off" placeholder="Bir şey yaz…">
+          <button type="submit">Gönder</button>
+        </form>
+      </aside>
     </div>
     <div class="w-toast" id="oToast" role="status"></div>
   </section>
