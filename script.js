@@ -860,14 +860,14 @@
       document.body.classList.remove('splashing');
       document.body.classList.add('loaded');
     } else {
-      document.body.classList.add('in-part2');
-      dispatchEvent(new CustomEvent('part2:open'));
+      document.body.classList.add('in-overlay');
+      dispatchEvent(new CustomEvent(`part${card.dataset.part}:open`));
     }
   }));
-  addEventListener('part2:close', () => {
-    document.body.classList.remove('in-part2');
+  ['part2:close', 'part3:close'].forEach(ev => addEventListener(ev, () => {
+    document.body.classList.remove('in-overlay');
     showChooser();
-  });
+  }));
   function splashReady() { assetsReady = true; endSplash(); }
   document.addEventListener('visibilitychange', () => {
     if (!musicOn) return;
@@ -1757,7 +1757,7 @@
   /* ================= 8) ANA DÖNGÜ ================= */
   function loop(now) {
     AMB.wind = AMB.rain = AMB.fire = AMB.sea = 0;
-    if (document.body.classList.contains('in-part2')) {   // 12 Dilek açıkken arka sahneyi çizme
+    if (document.body.classList.contains('in-overlay')) {   // 2. veya 3. bölüm açıkken arka sahneyi çizme
       SFX.applyAmb(AMB);
       requestAnimationFrame(loop);
       return;

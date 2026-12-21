@@ -52,7 +52,7 @@ async function connect() {
   if (!cfg) throw new Error('nocfg');
   const [appMod, fsMod] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js')]);
   F = fsMod;
-  const app = appMod.initializeApp(cfg);
+  const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(cfg);   // oyunla aynı uygulama
   ref = F.doc(F.getFirestore(app), 'wishes', 'sinem');
 }
 const cloud = {
