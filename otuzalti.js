@@ -4,6 +4,8 @@
 //  sorular bu oyun için Türkçe olarak yeniden yazıldı.
 //  Akış: giriş → 3 perde × 12 soru → 4 dakika göz göze → final.
 //  İkisi de cevabını mühürler, ikisi de mühürleyince zarflar birlikte açılır.
+//  İki mod: "uzak" (yazılır, mühürlenir) ve "yan" (yan yana: yazmadan konuşulur,
+//  tek cihaz yeter, tek dokunuş ilerletir).
 //  Her soru bir yıldız yakar; 36 yıldız bir kalp çizer.
 //  Kayıt: Firestore → game/otuzalti (+ meta/canli: burada mı, yazıyor mu, kalp)
 // =====================================================
@@ -80,7 +82,7 @@ async function connect() {
   live = F.doc(db, 'game', 'otuzalti', 'meta', 'canli');
   ref = F.doc(db, 'game', 'otuzalti');
 }
-const fresh = () => ({ v: 1, step: 0, go: { kagan: -1, sinem: -1 }, a: {}, h: {}, goz: { kagan: false, sinem: false } });
+const fresh = () => ({ v: 1, mod: '', step: 0, n: {}, go: { kagan: -1, sinem: -1 }, a: {}, h: {}, goz: { kagan: false, sinem: false } });
 
 /* ---------------- durum ---------------- */
 const root = $('#otuz'), stage = $('#kStage'), sky = $('#kSky'), scroller = $('#kScroll');
@@ -141,11 +143,12 @@ function mode() {
   if (!D) return 'bekle';
   const s = step();
   if (s.k !== 'soru') return s.k;
+  if (yan()) return 'yan';
   return both(s.i) ? 'acik' : ans(s.i, me) ? 'muhur' : 'yaz';
 }
 function render() {
   if (!isOpen) return;
-  const m = mode(), key = [me, D?.step, m].join('|');
+  const m = mode(), key = [me, D?.step, yan(), D?.mod, m].join('|');
   root.dataset.mode = m;
   if (D) {
     const s = step(), p = s.k === 'soru' ? (s.i / 12) | 0 : s.k === 'perde' ? s.p : s.k === 'giris' ? 0 : 2;
@@ -154,11 +157,14 @@ function render() {
   }
   if (key !== lastKey) {
     const opened = m === 'acik' && lastKey.endsWith('|muhur') || (m === 'acik' && lastKey.endsWith('|yaz'));
+    const same = !!lastKey && lastStep === D?.step && m === 'giris';   // mod seçince sayfa zıplamasın
     lastKey = key;
     stopGaze();
     stage.innerHTML = VIEW[m]();
     stage.classList.toggle('instant', m === 'acik' && !opened);
-    scroller.scrollTo?.({ top: 0, behavior: 'smooth' });
+    stage.classList.toggle('still', same);
+    if (yan() && lastStep >= 0 && D.step === lastStep + 1 && STEPS[lastStep].k === 'soru') { sfx().sunrise?.(); navigator.vibrate?.(30); heartsUp(4); }
+    if (!same) scroller.scrollTo?.({ top: 0, behavior: 'smooth' });
     if (opened) { sfx().sunrise?.(); navigator.vibrate?.([20, 60, 40]); setTimeout(() => heartsUp(6), 1500); }
     if (m === 'son' && lastStep >= 0 && lastStep !== D.step) { sfx().sunrise?.(); heartsUp(26); }
     if (m === 'yaz') restoreDraft();
@@ -190,14 +196,26 @@ const letter = (i, who, delay) => {
 const qHead = i => `<p class="k-no">${PERDE[(i / 12) | 0].ad} · ${i + 1}/${N}</p><h2 class="k-q">${words(Q[i].s)}</h2>`;
 
 // Giriş ekranında ve üstteki "kurallar" düğmesinde aynı metin görünür.
-const INFO = `<section class="k-info"><h3>Nasıl oynanır?</h3>
-  <ol class="k-steps">
-    <li><b>İkiniz de aynı anda girin.</b> Yan yana, telefonda ya da görüntülü konuşurken oynayın. Bir buçuk saat kadar ayırın.</li>
+const STEPSUZAK = `
+    <li><b>İkiniz de aynı anda girin.</b> Telefonda ya da görüntülü konuşurken oynayın. Bir buçuk saat kadar ayırın.</li>
     <li><b>Aynı soruyu ikiniz de cevaplayın.</b> Yazıp “Mühürle”ye basın. Sesli anlatmak isterseniz “sesli anlattım”a dokunun.</li>
     <li><b>Zarflar birlikte açılır.</b> İkiniz de mühürlemeden kimse kimsenin cevabını göremez.</li>
     <li><b>Cevapları konuşun.</b> Asıl oyun burada. “Neden?” diye sorun, sevdiğiniz cevaba ♥ bırakın.</li>
     <li><b>Hazır olunca ilerleyin.</b> Sonraki soru ikiniz de basınca gelir ve gökyüzünde bir yıldız yanar.</li>
-    <li><b>Finalde dört dakika göz göze bakın.</b> Hiç konuşmadan.</li>
+    <li><b>Finalde dört dakika göz göze bakın.</b> Hiç konuşmadan.</li>`;
+const STEPSYAN = `
+    <li><b>Tek telefon yeter.</b> Aranıza koyun. İkiniz de açarsanız ekranlar birlikte ilerler. Bir saat kadar ayırın.</li>
+    <li><b>Soruyu sesli okuyun.</b> Kimin önce anlatacağı ekranda yazar, her soruda değişir.</li>
+    <li><b>İkiniz de anlatın.</b> Yazmak yok. Biri anlatırken diğeri sadece dinlesin, sonra “neden?” diye sorsun.</li>
+    <li><b>Bitince “İkimiz de anlattık”a basın.</b> Bir yıldız yanar, sonraki soru gelir.</li>
+    <li><b>İsterseniz bir not bırakın.</b> Unutmak istemediğiniz bir cümle hatıra defterinize girer.</li>
+    <li><b>Finalde dört dakika göz göze bakın.</b> Hiç konuşmadan.</li>`;
+const yan = () => D?.mod === 'yan';
+const modeCards = () => `<div class="k-modes" role="radiogroup" aria-label="Nasıl oynayacaksınız?">
+    <button type="button" role="radio" data-mod="yan" aria-checked="${yan()}"><span class="k-duo near"><i></i><i></i></span><b>Yan yanayız</b><small>Yazmak yok, konuşarak. Tek telefon yeter.</small></button>
+    <button type="button" role="radio" data-mod="uzak" aria-checked="${D?.mod === 'uzak'}"><span class="k-duo far"><i></i><i></i></span><b>Uzaktayız</b><small>Yazıp mühürlersiniz, zarflar birlikte açılır.</small></button></div>`;
+const info = () => `<section class="k-info"><h3>Nasıl oynanır?</h3>
+  <ol class="k-steps">${yan() ? STEPSYAN : STEPSUZAK}
   </ol></section>
   <section class="k-info"><h3>Kurallar</h3>
   <ul class="k-rules">
@@ -223,7 +241,7 @@ const VIEW = {
   kim: () => `<h2 class="k-title">Sen kimsin?</h2><div class="k-row"><button class="k-btn ghost" data-act="me-kagan">Kağan</button><button class="k-btn ghost" data-act="me-sinem">Sinem</button></div>`,
   giris: () => `<h2 class="k-title">36 Soru</h2>
     <p class="k-lead">Psikolog Arthur Aron ve ekibi, birbirini hiç tanımayan insanları 36 soruyla yakınlaştırmayı denedi. Siz yabancı değilsiniz, o yüzden daha da derine ineceksiniz.</p>
-    ${INFO}${goBtn('Başlayalım')}<p class="k-small"><button class="k-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`,
+    <h3 class="k-ask">Nasıl oynayacaksınız?</h3>${modeCards()}${info()}${goBtn('Başlayalım')}<p class="k-small"><button class="k-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`,
   perde: () => { const p = step().p; return `<p class="k-no">${['Birinci', 'İkinci', 'Üçüncü'][p]} perde</p><h2 class="k-title big">${PERDE[p].ad}</h2><p class="k-lead">${PERDE[p].alt}</p>${goBtn(p ? 'Devam edelim' : 'İlk soruya geç')}`; },
   yaz: () => {
     const { i } = step(), q = Q[i];
@@ -235,6 +253,16 @@ const VIEW = {
     else f += `<textarea id="kText" maxlength="1500" rows="4" placeholder="${esc(q.ip || '')}"></textarea>`;
     return `${qHead(i)}<form class="k-form" id="kForm">${f}<button class="k-btn" type="submit">Mühürle</button></form>
       <p class="k-small"><button class="k-link" data-act="talk">sesli anlattım</button> · <button class="k-link" data-act="pas">bunu pas geç</button></p><p class="k-wait" id="kWait"></p>`;
+  },
+  yan: () => {
+    const { i } = step(), q = Q[i], first = i % 2 ? 'sinem' : 'kagan';
+    return `${qHead(i)}${q.sec ? `<p class="k-or">${q.sec.map(esc).join(' <i>/</i> ')}</p>` : ''}
+      ${q.ip && q.ip !== '…' ? `<p class="k-lead">${esc(q.ip.replace('Süreyi başlatıp yaz ya da sesli anlat…', 'Biriniz bitirince süreyi diğeri için yeniden başlatın.').replace('Çekinme, zaten mühürlü.', 'Gözlerinin içine bakarak söyle.').replace('Zarflar açılınca birbirinize akıl verin.', 'Sonra birbirinize akıl verin.'))}</p>` : ''}
+      <p class="k-turn">${seal(first)} <span>Önce <b>${NAMES[first]}</b> anlatsın, sonra ${NAMES[other(first)]}</span></p>
+      ${q.dk ? `<div class="k-timer" id="kTimer"><button type="button" class="k-chip" data-act="timer">${q.dk} dakikayı başlat</button></div>` : ''}
+      <div class="k-go"><button class="k-btn" data-act="told">İkimiz de anlattık</button></div>
+      <label class="k-note"><span>Unutmak istemediğiniz bir cümle var mı? (isteğe bağlı)</span><input id="kNote" maxlength="240" autocomplete="off" value="${esc(D.n?.[i] || '')}"></label>
+      <p class="k-small"><button class="k-link" data-act="prev">önceki soru</button> · <button class="k-link" data-act="skip">bunu pas geçelim</button></p>`;
   },
   muhur: () => { const { i } = step(); return `${qHead(i)}<div class="k-envs"><div class="k-env closed ${me}">${seal(me)}<span>Senin zarfın mühürlü</span></div><div class="k-env ${other(me)}" id="kTheirs"><span class="k-pen">✎</span><span>${NAMES[other(me)]}</span></div></div>
       <p class="k-wait" id="kWait"></p><p class="k-small"><button class="k-link" data-act="edit">mührü kırıp düzelt</button></p>`; },
@@ -254,7 +282,7 @@ const VIEW = {
       if (D.h?.[i]?.[k]) hearts++;
     }
     return `<h2 class="k-title big">Kağan <span class="k-red">♥</span> Sinem</h2><p class="k-lead">36 soru, 36 yıldız, bir kalp. Bir yıldıza dokun, o gece ne söylediğinizi yeniden oku.</p>
-      <div class="k-stats"><span><b>${w}</b>kelime yazdınız</span><span><b>${hearts}</b>kalp bıraktınız</span><span><b>${talk}</b>cevabı sesli anlattınız</span></div>
+      <div class="k-stats">${w ? `<span><b>${w}</b>kelime yazdınız</span>` : `<span><b>${N}</b>soruyu geride bıraktınız</span>`}${hearts || w ? `<span><b>${hearts}</b>kalp bıraktınız</span>` : `<span><b>${Object.values(D.n || {}).filter(Boolean).length}</b>hatıra notu bıraktınız</span>`}<span><b>${talk}</b>cevabı sesli anlattınız</span></div>
       <button class="k-btn" data-act="book">Hatıra defterini aç</button><p class="k-small"><button class="k-link" data-act="reset">cevapları silip baştan başla</button></p>`;
   },
 };
@@ -278,7 +306,7 @@ function liveBits() {
   $('#kTheirs')?.classList.toggle('writing', ptTyping);
   if (m === 'goz' && !gaze) {
     const b = $('[data-act="gaze"]', stage);
-    if (b) { b.textContent = D.goz?.kagan && D.goz?.sinem ? 'Süreyi yeniden başlat' : D.goz?.[me] ? 'Vazgeç' : 'Hazırım'; }
+    if (b) { b.textContent = D.goz?.kagan && D.goz?.sinem ? 'Süreyi yeniden başlat' : yan() ? 'Süreyi başlat' : D.goz?.[me] ? 'Vazgeç' : 'Hazırım'; }
   }
   if (s.k === 'soru') {
     stage.querySelectorAll('[data-heart]').forEach(b => b.setAttribute('aria-pressed', !!D.h?.[b.dataset.heart]?.[o]));
@@ -334,12 +362,42 @@ function edit() {
   }));
 }
 function advance() {
+  if (yan()) return;                             // yan yana modda tek dokunuş ilerletir
   const at = D.step;
   if (D.go?.kagan !== at || D.go?.sinem !== at || at >= STEPS.length - 1) return;
   F.runTransaction(db, async tx => {
     const d = (await tx.get(ref)).data();
     if (d && d.step === at && d.go?.kagan === at && d.go?.sinem === at) tx.update(ref, { step: at + 1 });
   }).catch(() => {});
+}
+
+/* Yan yana: iki telefon da açıksa aynı anda basılsa bile tek adım ilerler. */
+function forward(extra) {
+  const at = D.step, s = step();
+  act(() => F.runTransaction(db, async tx => {
+    const d = (await tx.get(ref)).data();
+    if (!d || d.step !== at || at >= STEPS.length - 1) return;
+    const up = { step: at + 1 };
+    if (extra) for (const w of ['kagan', 'sinem']) if (!d.a?.[s.i]?.[w]) up[`a.${s.i}.${w}`] = extra;   // daha önce yazılmış cevabı ezme
+    tx.update(ref, up);
+  }));
+}
+function back() {
+  const at = D.step;
+  let to = at - 1;
+  while (to > 0 && STEPS[to].k !== 'soru') to--;
+  if (to < 1) { flash('Bu ilk soru.'); return; }
+  act(() => F.runTransaction(db, async tx => { const d = (await tx.get(ref)).data(); if (d && d.step === at) tx.update(ref, { step: to }); }));
+}
+function saveNote() {
+  const x = $('#kNote'), { i } = step();
+  if (x && i !== undefined && x.value.trim() !== (D.n?.[i] || '')) act(() => F.updateDoc(ref, { [`n.${i}`]: x.value.trim() }));
+}
+function setMod(m) {
+  if (!D || D.mod === m) return;
+  navigator.vibrate?.(8);
+  act(() => F.updateDoc(ref, { mod: m, go: { kagan: -1, sinem: -1 } }));
+  if (!mem.hidden) { closeMem(); flash(m === 'yan' ? 'Yan yana moda geçildi.' : 'Uzaktan moda geçildi.'); }
 }
 
 /* ---------------- süreler ---------------- */
@@ -421,13 +479,16 @@ function openMem(i) {
   const list = Q.map((_, k) => k).filter(both), at = list.indexOf(i);
   mem.innerHTML = `<div class="k-sheet" role="dialog" aria-modal="true" aria-label="${i + 1}. soru"><button type="button" class="k-x" data-m="x" aria-label="Kapat">×</button>
     <p class="k-no">${PERDE[(i / 12) | 0].ad} · ${i + 1}/${N}</p><h3>${esc(Q[i].s)}</h3>
-    <div class="k-letters">${['kagan', 'sinem'].map(w => `<article class="k-letter ${w}"><header>${seal(w)}<b>${NAMES[w]}</b>${D.h?.[i]?.[w] ? '<span class="k-heart got">♥</span>' : ''}</header><div class="k-text">${ansHTML(Q[i], ans(i, w))}</div></article>`).join('')}</div>
+    ${D.n?.[i] ? `<blockquote class="k-quote">${esc(D.n[i])}</blockquote>` : ''}
+    ${ans(i, 'kagan').talk && ans(i, 'sinem').talk ? '<p class="k-soft">Bu soruyu yan yana, sesli konuştunuz 🎙️</p>' : `<div class="k-letters">${['kagan', 'sinem'].map(w => `<article class="k-letter ${w}"><header>${seal(w)}<b>${NAMES[w]}</b>${D.h?.[i]?.[w] ? '<span class="k-heart got">♥</span>' : ''}</header><div class="k-text">${ansHTML(Q[i], ans(i, w))}</div></article>`).join('')}</div>`}
     <nav><button type="button" class="k-chip" data-m="${list[at - 1] ?? ''}" ${at > 0 ? '' : 'disabled'}>← önceki</button><button type="button" class="k-chip" data-m="${list[at + 1] ?? ''}" ${at < list.length - 1 ? '' : 'disabled'}>sonraki →</button></nav></div>`;
   mem.hidden = false;
   $('.k-x', mem).focus?.();
 }
 function closeMem() { mem.hidden = true; memI = -1; }
 mem.addEventListener('click', e => {
+  const md = e.target.closest('[data-mod]');
+  if (md) { setMod(md.dataset.mod); return; }
   const b = e.target.closest('[data-m]');
   if (e.target === mem || b?.dataset.m === 'x') closeMem();
   else if (b && b.dataset.m !== '') openMem(+b.dataset.m);
@@ -448,7 +509,7 @@ function toggleMap(on) {
 }
 $('#kInfo').addEventListener('click', () => {
   memI = -1;
-  mem.innerHTML = `<div class="k-sheet" role="dialog" aria-modal="true" aria-label="Kurallar"><button type="button" class="k-x" data-m="x" aria-label="Kapat">×</button>${INFO}</div>`;
+  mem.innerHTML = `<div class="k-sheet" role="dialog" aria-modal="true" aria-label="Kurallar"><button type="button" class="k-x" data-m="x" aria-label="Kapat">×</button>${D && D.step ? `<h3>Oyun modu</h3>${modeCards()}` : ''}${info()}</div>`;
   mem.hidden = false;
   $('.k-x', mem).focus?.();
 });
@@ -456,7 +517,9 @@ $('#kMap').addEventListener('click', () => toggleMap());
 
 /* ---------------- olaylar ---------------- */
 stage.addEventListener('submit', e => { e.preventDefault(); submit(); });
+stage.addEventListener('change', e => { if (e.target.id === 'kNote') saveNote(); });
 stage.addEventListener('input', e => {
+  if (e.target.id === 'kNote') return;
   if (e.target.id === 'kText') growText();
   paintRange(); saveDraft();
   if (Date.now() - typSent > 2000) { typSent = Date.now(); ping({ typ: typSent }); }
@@ -469,6 +532,8 @@ stage.addEventListener('keydown', e => {
   } else if (e.target.id === 'kText' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
 });
 stage.addEventListener('click', e => {
+  const md = e.target.closest('[data-mod]');
+  if (md) { setMod(md.dataset.mod); return; }
   const c = e.target.closest('[data-c]');
   if (c) {
     stage.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-checked', b === c));
@@ -490,13 +555,23 @@ stage.addEventListener('click', e => {
     lastKey = ''; render(); return;
   }
   if (!D) return;
-  if (a === 'go') act(() => F.updateDoc(ref, { [`go.${me}`]: went(me) ? -1 : D.step }));
+  if (a === 'go' && step().k === 'giris' && !D.mod) {
+    flash('Önce nasıl oynayacağınızı seçin.');
+    $('.k-modes', stage)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  if (a === 'told') { saveNote(); forward({ talk: true }); }
+  if (a === 'skip') forward({ pas: true });
+  if (a === 'prev') { saveNote(); back(); }
+  if (a === 'go' && yan()) forward();
+  else if (a === 'go') act(() => F.updateDoc(ref, { [`go.${me}`]: went(me) ? -1 : D.step }));
   if (a === 'talk') submit({ talk: true });
   if (a === 'pas') submit({ pas: true });
   if (a === 'edit') edit();
   if (a === 'timer') startTimer();
   if (a === 'gaze') {
-    if (D.goz?.kagan && D.goz?.sinem) act(async () => { await F.updateDoc(ref, { goz: { kagan: false, sinem: false } }); await F.updateDoc(ref, { [`goz.${me}`]: true }); });
+    if (D.goz?.kagan && D.goz?.sinem) act(async () => { await F.updateDoc(ref, { goz: { kagan: false, sinem: false } }); await F.updateDoc(ref, yan() ? { goz: { kagan: true, sinem: true } } : { [`goz.${me}`]: true }); });
+    else if (yan()) act(() => F.updateDoc(ref, { goz: { kagan: true, sinem: true } }));
     else act(() => F.updateDoc(ref, { [`goz.${me}`]: !D.goz?.[me] }));
   }
   if (a === 'book') openMem(0);
