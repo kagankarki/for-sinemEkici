@@ -7,6 +7,8 @@
 //  Sorular: ibre-sorular.csv · Oyun durumu: Firestore → game/room (+ chat)
 // =====================================================
 
+import { createTyping } from './typing.js';
+
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const QURL = 'ibre-sorular.csv';
 const $ = (s, c = document) => c.querySelector(s);
@@ -426,6 +428,7 @@ $('#gCompose').addEventListener('submit', e => {
   F.addDoc(chatCol, { from: me, text: text.slice(0, 300), at: F.serverTimestamp(), reply })
     .catch(() => { input.value = text; flash('Mesaj gönderilemedi.'); });
 });
+const typing = createTyping({ input, el: $('#gTyping'), toggle: $('#gChatToggle'), names: NAMES, me: () => me, other });
 function updateCompose() {
   input.disabled = !me;
   input.placeholder = me ? 'Bir şey yaz…' : 'Önce kim olduğunu seç';
@@ -468,6 +471,7 @@ addEventListener('part3:open', async () => {
     G = s.data();
     onRoom();
   }, () => flash('Oyun odasına bağlanılamadı.'));
+  typing.start(F, F.doc(db, 'game', 'room', 'meta', 'typing'));
   seen = null;
   unsubChat = F.onSnapshot(F.query(chatCol, F.orderBy('at'), F.limitToLast(150)), renderChat, () => {});
   if (!me) renderPanel(true);
@@ -476,6 +480,7 @@ $('#gBack').addEventListener('click', () => {
   isOpen = false;
   if (G && me && G.phase === 'lobby' && G.players?.[me]?.ready) F.updateDoc(ref, { [`players.${me}.ready`]: false }).catch(() => {});
   unsubRoom?.(); unsubChat?.(); unsubRoom = unsubChat = null;
+  typing.stop();
   G = null; prevPhase = null; setChat(false); clearReply();
   root.classList.remove('open');
   root.setAttribute('aria-hidden', 'true');

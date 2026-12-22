@@ -779,6 +779,12 @@ html { -webkit-text-size-adjust: 100%; }
   .g-compose { padding-left: 64px; }     /* sol alttaki müzik düğmesine yer */
 }
 
+/* sohbette "yazıyor…" */
+.g-typing { height: 1.6rem; flex: 0 0 auto; padding: 0 1.1rem; font-size: .84rem; color: var(--g-soft); opacity: 0; transition: opacity .25s; }
+.g-typing.show { opacity: 1; }
+.g-chat-toggle.typing { border-color: var(--g-wine); color: var(--g-wine); }
+.g-chat-toggle.typing::after { content: 'yazıyor…'; font-size: .85em; }
+
 /* ============ IV · OK MU NOK MU ============ */
 .ch-card { width: min(22vw, 290px); }
 .ch-cards { gap: 2vw; }
