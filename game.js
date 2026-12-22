@@ -31,7 +31,7 @@ const verdict = u => (u >= 90 ? ['Aynı kafa!', 'Bu konuda tıpatıp aynı düş
   : ['Zıt kutuplar!', 'Bunu bir kahve eşliğinde konuşmanız lazım 😄']);
 
 /* ---------------- sorular (CSV) ---------------- */
-let TOPICS = null;
+let TOPICS = null, QSET = 0;   // QSET: soru listesinin özeti; liste değişince sorulmuşlar sıfırlanır
 function parseCSV(text) {
   const rows = []; let row = [], f = '', q = false;
   for (let i = 0; i < text.length; i++) {
@@ -66,6 +66,8 @@ async function loadQuestions() {
     map.get(name).qs.push(soru);
   }
   TOPICS = [...map.values()];
+  QSET = 0;
+  for (const ch of TOPICS.flatMap(T => T.qs).join('|')) QSET = (QSET * 31 + ch.codePointAt(0)) >>> 0;
   return TOPICS;
 }
 
@@ -140,7 +142,7 @@ async function tryStart() {
 }
 function newRound(d) {
   const round = (d.round || 0) + 1, t = (round - 1) % TOPICS.length, T = TOPICS[t];
-  let used = (d.used || []).filter(k => typeof k === 'string');
+  let used = (d.qset === QSET ? d.used || [] : []).filter(k => typeof k === 'string');
   let pool = T.qs.map((_, i) => i).filter(i => !used.includes(`${t}-${i}`));
   if (!pool.length) {                          // bu konunun soruları bittiyse konuyu baştan karıştır
     used = used.filter(k => !k.startsWith(t + '-'));
@@ -148,7 +150,7 @@ function newRound(d) {
   }
   const q = pool[(Math.random() * pool.length) | 0];
   return {
-    phase: 'play', round, last: null, used: [...used, `${t}-${q}`],
+    phase: 'play', round, last: null, used: [...used, `${t}-${q}`], qset: QSET,
     card: { t, q, name: T.name, icon: T.icon, sol: T.sol, sag: T.sag, text: T.qs[q] },
     picks: { kagan: { v: 50, locked: false }, sinem: { v: 50, locked: false } },
   };
