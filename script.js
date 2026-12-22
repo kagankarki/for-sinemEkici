@@ -855,7 +855,7 @@
   function showChooser() { chooser.classList.add('show'); chooser.setAttribute('aria-hidden', 'false'); }
   function hideChooser() { chooser.classList.remove('show'); chooser.setAttribute('aria-hidden', 'true'); }
 
-  /* Her bölümün kendi adresi var (#gul, #dilek, #ibre, #ok, #liste): sayfa yenilenince
+  /* Her bölümün kendi adresi var (#gul, #dilek, #ibre, #ok, #liste, #36): sayfa yenilenince
      aynı bölüm açılır, tarayıcının geri/ileri düğmeleri de bölümler arasında gezer. */
   const PARTS = {
     1: { hash: '#gul', title: 'Siyah Gül' },
@@ -863,6 +863,7 @@
     3: { hash: '#ibre', title: 'İbre', back: '#gBack' },
     4: { hash: '#ok', title: 'Ok mu Nok mu', back: '#oBack' },
     5: { hash: '#liste', title: 'Tam Liste', back: '#lBack' },
+    6: { hash: '#36', title: '36 Soru', back: '#kBack' },
   };
   const partOf = hash => +Object.keys(PARTS).find(n => PARTS[n].hash === hash) || 0;
   const startPart = partOf(location.hash);
@@ -892,7 +893,7 @@
     setUrl(n, 'pushState');
     openPart(n);
   }));
-  ['part2:close', 'part3:close', 'part4:close', 'part5:close'].forEach(ev => addEventListener(ev, () => {
+  ['part2:close', 'part3:close', 'part4:close', 'part5:close', 'part6:close'].forEach(ev => addEventListener(ev, () => {
     document.body.classList.remove('in-overlay');
     if (!fromHistory) setUrl(0, 'replaceState');
     toChooser();

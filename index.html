@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Pinyon+Script&family=Caveat:wght@500;700&family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body class="splashing">
 
@@ -39,7 +39,7 @@
 
   <!-- ============ BÖLÜM SEÇİMİ ============ -->
   <div id="chooser" aria-hidden="true">
-    <p class="ch-kicker">beş bölüm, tek hikâye</p>
+    <p class="ch-kicker">altı bölüm, tek hikâye</p>
     <div class="ch-cards">
       <button class="ch-card" data-part="1">
         <span class="ch-num">I</span>
@@ -65,6 +65,11 @@
         <span class="ch-num">V</span>
         <span class="ch-title">Tam Liste</span>
         <span class="ch-sub">Kağan’da sevmediğin her şey</span>
+      </button>
+      <button class="ch-card" data-part="6">
+        <span class="ch-num">VI</span>
+        <span class="ch-title">36 Soru</span>
+        <span class="ch-sub">36 yıldız, iki kişi · çevrimiçi</span>
       </button>
     </div>
   </div>
@@ -139,6 +144,23 @@
       </div>
     </div>
     <div class="w-toast" id="lToast" role="status"></div>
+  </section>
+
+  <!-- ============ VI · 36 SORU ============ -->
+  <section id="otuz" aria-hidden="true" data-mode="bekle" data-perde="0">
+    <div class="k-stars" id="kStars" aria-hidden="true"></div>
+    <header class="k-head">
+      <button type="button" class="k-chip" id="kBack">← geri</button>
+      <span class="k-who" id="kWho" role="status"></span>
+      <button type="button" class="k-chip" id="kMap">gökyüzü</button>
+    </header>
+    <div class="k-scroll" id="kScroll">
+      <div class="k-sky" id="kSky"></div>
+      <div class="k-stage" id="kStage"></div>
+    </div>
+    <button type="button" class="k-beat" id="kBeat" aria-label="Ona kalp gönder" title="Ona kalp gönder">♥</button>
+    <div class="k-mem" id="kMem" hidden></div>
+    <div class="w-toast" id="kToast" role="status"></div>
   </section>
 
   <!-- ============ II · 12 DİLEK ============ -->
@@ -249,11 +271,12 @@
 
   </main>
 
-  <script src="script.js?v=12"></script>
-  <script src="firebase-config.js?v=12"></script>
-  <script type="module" src="wishes.js?v=12"></script>
-  <script type="module" src="game.js?v=12"></script>
-  <script type="module" src="okgame.js?v=12"></script>
-  <script type="module" src="liste.js?v=12"></script>
+  <script src="script.js?v=13"></script>
+  <script src="firebase-config.js?v=13"></script>
+  <script type="module" src="wishes.js?v=13"></script>
+  <script type="module" src="game.js?v=13"></script>
+  <script type="module" src="okgame.js?v=13"></script>
+  <script type="module" src="liste.js?v=13"></script>
+  <script type="module" src="otuzalti.js?v=13"></script>
 </body>
 </html>
