@@ -7,8 +7,8 @@
 //  Sorular: ibre-sorular.csv · Oyun durumu: Firestore → game/room (+ chat)
 // =====================================================
 
-import { createTyping, fitKeyboard } from './typing.js?v=15';
-import { createReactions } from './reactions.js?v=15';
+import { createTyping, fitKeyboard } from './typing.js?v=16';
+import { createReactions } from './reactions.js?v=16';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const QURL = 'ibre-sorular.csv';

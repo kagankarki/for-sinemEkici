@@ -1269,3 +1269,8 @@ html { -webkit-text-size-adjust: 100%; }
 #otuz .k-note input:focus { outline: none; border-color: rgba(255, 226, 176, .7); }
 .k-quote { margin: 0 0 1.1rem; padding: .9rem 1.1rem; border-radius: 14px; background: linear-gradient(170deg, #fffaf3, #f8e9df); color: #3a2229; font: 500 1.3rem/1.4 'Cormorant Garamond', serif; }
 #otuz[data-mode="yan"]:not(.map) .k-sky { width: 150px; }
+
+/* 36 Soru: soru seti seçimi */
+.k-sets em { font: 500 1.9rem/1 'Cormorant Garamond', serif; color: var(--k-gold); }
+.k-sheet > h3:first-of-type { margin-bottom: .8rem; }
+.k-sheet .k-small { margin: -1.2rem 0 1.6rem; }

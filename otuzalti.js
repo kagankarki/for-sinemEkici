@@ -2,12 +2,15 @@
 //  VI · 36 SORU — iki kişilik yakınlaşma oyunu
 //  Arthur Aron ve arkadaşlarının 1997'deki yakınlık deneyinden esinlenir;
 //  sorular bu oyun için Türkçe olarak yeniden yazıldı.
-//  Akış: giriş → 3 perde × 12 soru → 4 dakika göz göze → final.
+//  İki soru seti: 1997 (36 soru, sonda 4 dakika göz göze) ve 1991 (40 görev, romantik;
+//  Edward Dean Melinat'ın tezindeki görevlere dayanır, metin burada yeniden yazıldı).
+//  Akış: giriş → 3 perde → final.
 //  İkisi de cevabını mühürler, ikisi de mühürleyince zarflar birlikte açılır.
 //  İki mod: "uzak" (yazılır, mühürlenir) ve "yan" (yan yana: yazmadan konuşulur,
 //  tek cihaz yeter, tek dokunuş ilerletir).
-//  Her soru bir yıldız yakar; 36 yıldız bir kalp çizer.
-//  Kayıt: Firestore → game/otuzalti (+ meta/canli: burada mı, yazıyor mu, kalp)
+//  Her soru bir yıldız yakar; yıldızlar bir kalp çizer.
+//  Kayıt: Firestore → game/otuzalti ve game/kirk; canlı işaretler ve seçili set
+//  game/otuzalti/meta/canli içinde. Setler ayrı durur, biri diğerini silmez.
 // =====================================================
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -18,13 +21,9 @@ const NAMES = { kagan: 'Kağan', sinem: 'Sinem' };
 const other = k => (k === 'kagan' ? 'sinem' : 'kagan');
 
 /* ---------------- sorular ---------------- */
-const PERDE = [
-  { ad: 'Tanışma', alt: 'Birbirinizi zaten tanıyorsunuz. Şimdi ilk kez karşılaşmış gibi yapın.' },
-  { ad: 'Yakınlaşma', alt: 'Sorular derinleşiyor. Acele yok, bu perdede biraz daha yavaşlayın.' },
-  { ad: 'Kalp', alt: 'En cesur kısım. Buradan sonrası sadece ikinizin arasında.' },
-];
 // tip: yaz | liste (n kutu) | sec (iki seçenek) | olcek (kaydırmalı) · dk: süre sayacı
-const Q = [
+// ipy: yan yana modda gösterilecek ipucu · rol: canlandırma görevi
+const Q97 = [
   { s: 'Dünyadaki herkes arasından birini bu akşam sofranıza çağırabilsen kimi seçerdin?', ip: 'Neden o kişi?' },
   { s: 'Ünlü olmak ister miydin?', tip: 'sec', sec: ['İsterdim', 'İstemezdim'], ip: 'İstersen neyle tanınmak isterdin, istemezsen neden?' },
   { s: 'Birini aramadan önce ne diyeceğini kafanda prova ettiğin olur mu?', tip: 'sec', sec: ['Olur', 'Olmaz'], ip: 'En çok kimi ararken?' },
@@ -35,7 +34,7 @@ const Q = [
   { s: 'İkinizde ortak olduğunu düşündüğün üç şey ne?', tip: 'liste', n: 3 },
   { s: 'Hayatında en çok neye şükrediyorsun?', ip: 'Bir kişi, bir an, bir şey…' },
   { s: 'Büyütülme şeklinde tek bir şeyi değiştirebilsen bu ne olurdu?', ip: 'Neyi, neden değiştirirdin?' },
-  { s: 'Hayat hikâyeni dört dakikada, olabildiğince ayrıntılı anlat.', dk: 4, ip: 'Süreyi başlatıp yaz ya da sesli anlat…' },
+  { s: 'Hayat hikâyeni dört dakikada, olabildiğince ayrıntılı anlat.', dk: 4, ip: 'Süreyi başlatıp yaz ya da sesli anlat…', ipy: 'Biriniz bitirince süreyi diğeri için yeniden başlatın.' },
   { s: 'Yarın sabah yeni bir yetenekle uyanacaksın. Hangisi olsun?', ip: 'Onunla ilk ne yapardın?' },
 
   { s: 'Bir kristal küre sana tek bir gerçeği söyleyecek: kendin, geleceğin ya da başka bir şey. Ne sorardın?', ip: 'Cevabı duymaya hazır mısın?' },
@@ -52,9 +51,9 @@ const Q = [
   { s: 'Annenle aranızdaki ilişki sana ne hissettiriyor?', ip: 'İlk aklına gelen kelimeyle başla.' },
 
   { s: '“Biz” ile başlayan, şu an ikiniz için de doğru olan üç cümle kur.', tip: 'liste', n: 3, on: 'Biz ' },
-  { s: 'Cümleyi tamamla: “Keşke biriyle paylaşabilsem dediğim şey…”', ip: '…' },
+  { s: 'Cümleyi tamamla: “Keşke biriyle paylaşabilsem dediğim şey…”', ip: '…', ipy: '' },
   { s: 'Sana daha da yakın olabilmesi için, seninle ilgili bilmesi gereken önemli şey ne?', ip: 'Henüz tam anlatamadığın bir şey…' },
-  { s: 'Ona, onda sevdiğin şeyi söyle. Yeni tanıştığın birine asla söyleyemeyeceğin kadar dürüst ol.', ip: 'Çekinme, zaten mühürlü.' },
+  { s: 'Ona, onda sevdiğin şeyi söyle. Yeni tanıştığın birine asla söyleyemeyeceğin kadar dürüst ol.', ip: 'Çekinme, zaten mühürlü.', ipy: 'Gözlerinin içine bakarak söyle.' },
   { s: 'Hayatındaki en utanç verici anlardan birini paylaş.', ip: 'Gülmek serbest, dalga geçmek yasak.' },
   { s: 'En son ne zaman birinin yanında ağladın? Peki ya tek başına?', ip: 'Seni ne ağlatmıştı?' },
   { s: 'Tanıştığınız ilk günlerde onda hemen sevdiğin şey neydi?', ip: 'İlk izlenimini hatırla…' },
@@ -62,25 +61,70 @@ const Q = [
   { s: 'Bu gece kimseyle konuşma şansın kalmadan gidecek olsan, neyi söylemediğine en çok pişman olurdun?', ip: 'Kime? Neden hâlâ söylemedin?' },
   { s: 'Evin yanıyor. Sevdiklerin ve Lila güvende. Son bir kez içeri girip tek bir şey alabilirsin: ne alırdın?', ip: 'Neden o?' },
   { s: 'Ailenden kimin yokluğu seni en derinden sarsardı?', ip: 'Neden o?' },
-  { s: 'Şu an seni zorlayan bir derdini anlat ve ona “sen olsan ne yapardın?” diye sor.', ip: 'Zarflar açılınca birbirinize akıl verin.' },
+  { s: 'Şu an seni zorlayan bir derdini anlat ve ona “sen olsan ne yapardın?” diye sor.', ip: 'Zarflar açılınca birbirinize akıl verin.', ipy: 'Sonra birbirinize akıl verin.' },
 ];
-const N = Q.length;
-const STEPS = [{ k: 'giris' }];
-Q.forEach((q, i) => { if (i % 12 === 0) STEPS.push({ k: 'perde', p: i / 12 }); STEPS.push({ k: 'soru', i }); });
-STEPS.push({ k: 'goz' }, { k: 'son' });
+// 1991 seti: sıralama özgün görevlerin sırasını izler, ortak olanlar yukarıdaki metni kullanır.
+const Q91 = [
+  Q97[10], Q97[30], Q97[28], Q97[32], Q97[26],
+  { s: 'Sana göre kusursuz bir akşam nasıl geçer?', ip: 'Neredesiniz, ne çalıyor, gece nasıl bitiyor?' },
+  { s: 'Onda çekici bulduğun on şeyi say. Görünüşü, giyimi, huyu, hepsi olur.', tip: 'liste', n: 10, ipy: 'Birer birer, sırayla söyleyin. Tekrar etmek yok.' },
+  Q97[8], Q97[11], Q97[22], Q97[16], Q97[17],
+
+  Q97[5], Q97[14], Q97[4], Q97[13], Q97[12], Q97[35], Q97[7], Q97[1], Q97[18], Q97[34], Q97[2], Q97[33], Q97[0], Q97[24],
+
+  Q97[27],
+  { s: 'Bir ilişkide senin için her şeyden önce gelen ne?', ip: 'O olmasa kalmazdım dediğin şey…' },
+  { s: 'Bu gece onu nefessiz bırakmak istesen ne giyerdin?', ip: 'Baştan ayağa tarif et.' },
+  Q97[20],
+  { s: 'Hiç sevgili olmamışsınız gibi yap ve ona ilk kez çıkma teklif et.', rol: 1, ip: 'Teklifini yaz. Zarflar açılınca ikiniz de ne hissettiğinizi söyleyin.', ipy: 'Teklifi alan, o an ne hissettiğini söylesin. Sonra yer değiştirin.' },
+  Q97[25],
+  { s: 'Bir oyunun sahnesindesiniz. Senaryoda ona âşık olmaya başladığını ilk kez itiraf ediyorsun. Oyna.', rol: 1, ip: 'Repliğini yaz. Zarflar açılınca birbirinize sesli okuyun.', ipy: 'Karşındaki sahnede kalıp cevap versin: bunu duymak nasıl hissettirdi? Sonra yer değiştirin.' },
+  { s: 'Üç dakika boyunca hiç konuşmadan birbirinizin gözlerine bakın.', rol: 1, dk: 3, ip: 'Süre bitince tek cümleyle yaz: ne hissettin?', ipy: 'Süreyi başlatın ve telefonu bırakın. Gülmek serbest, konuşmak yasak.' },
+  Q97[29], Q97[9], Q97[23], Q97[6],
+  { s: 'Sevgi senin için ne demek?', ip: 'Sözlükteki değil, seninki.' },
+  Q97[31],
+];
+const SETS = {
+  97: {
+    ad: '36 Soru', yil: '1997', q: Q97, bas: [0, 12, 24], doc: 'otuzalti', goz: true, sure: ['Bir buçuk saat', 'Bir saat'], son: '<li><b>Finalde dört dakika göz göze bakın.</b> Hiç konuşmadan.</li>',
+    lead: 'Psikolog Arthur Aron ve ekibi, birbirini hiç tanımayan insanları 36 soruyla yakınlaştırmayı denedi. Siz yabancı değilsiniz, o yüzden daha da derine ineceksiniz.',
+    perde: [
+      { ad: 'Tanışma', alt: 'Birbirinizi zaten tanıyorsunuz. Şimdi ilk kez karşılaşmış gibi yapın.' },
+      { ad: 'Yakınlaşma', alt: 'Sorular derinleşiyor. Acele yok, bu perdede biraz daha yavaşlayın.' },
+      { ad: 'Kalp', alt: 'En cesur kısım. Buradan sonrası sadece ikinizin arasında.' }],
+  },
+  91: {
+    ad: 'Romantik Sürüm', yil: '1991', q: Q91, bas: [0, 12, 26], doc: 'kirk', goz: false, sure: ['İki saat', 'Bir buçuk saat'], son: '<li><b>Rol yapmaktan çekinmeyin.</b> Çıkma teklifi, aşk itirafı ve üç dakikalık göz göze bakma üçüncü perdede.</li>',
+    lead: 'Meşhur 36 sorunun 1991’deki ilk hâli: 40 görev, daha cesur ve açıkça romantik. Bu deneyde tanışan bir çift sonradan evlendi.',
+    perde: [
+      { ad: 'Kıvılcım', alt: 'Bu sürüm beklemez. Daha ilk perdeden birbirinizi neden çekici bulduğunuzu söyleyeceksiniz.' },
+      { ad: 'Yakınlık', alt: 'Biraz soluklanın. Hayaller, korkular ve ikinizin ortak yanları.' },
+      { ad: 'Ateş', alt: 'Soruların yanına roller ekleniyor. Oyunu ciddiye alın, birbirinizi değil.' }],
+  },
+};
 const GAZE = 240;
+let cur = '', S = null, Q = null, N = 0, PERDE = null, STEPS = [], PTS = [];
+const pOf = i => (i >= S.bas[2] ? 2 : i >= S.bas[1] ? 1 : 0);
+function useSet(id) {
+  cur = SETS[id] ? String(id) : '97';
+  S = SETS[cur]; Q = S.q; N = Q.length; PERDE = S.perde;
+  STEPS = [{ k: 'giris' }];
+  Q.forEach((q, i) => { if (S.bas.includes(i)) STEPS.push({ k: 'perde', p: pOf(i) }); STEPS.push({ k: 'soru', i }); });
+  if (S.goz) STEPS.push({ k: 'goz' });
+  STEPS.push({ k: 'son' });
+  buildSky();
+}
 
 /* ---------------- Firebase ---------------- */
 let F = null, db = null, ref = null, live = null;
 async function connect() {
-  if (ref) return;
+  if (live) return;
   const cfg = window.FIREBASE_CONFIG;
   if (!cfg) throw new Error('nocfg');
   const [A, FS] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js')]);
   F = FS;
   db = F.getFirestore(A.getApps().length ? A.getApp() : A.initializeApp(cfg));
   live = F.doc(db, 'game', 'otuzalti', 'meta', 'canli');
-  ref = F.doc(db, 'game', 'otuzalti');
 }
 const fresh = () => ({ v: 1, mod: '', step: 0, n: {}, go: { kagan: -1, sinem: -1 }, a: {}, h: {}, goz: { kagan: false, sinem: false } });
 
@@ -102,15 +146,16 @@ function flash(t) {
   clearTimeout(flashT); flashT = setTimeout(() => toast.classList.remove('show'), 3000);
 }
 
-/* ---------------- gökyüzü: 36 yıldızlı kalp ---------------- */
-const PTS = Q.map((_, i) => {                  // alt uçtan başlar, saat yönünde bir kalp çizer
+/* ---------------- gökyüzü: yıldızlardan kalp ---------------- */
+const heartPt = i => {                          // alt uçtan başlar, saat yönünde bir kalp çizer
   const t = Math.PI + (i / N) * Math.PI * 2;
   const x = 16 * Math.sin(t) ** 3, y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
   return [160 + x * 8.6, 132 - y * 8.2];
-});
+};
 function buildSky() {
+  PTS = Q.map((_, i) => heartPt(i));
   const lines = PTS.map((p, i) => { const q = PTS[(i + 1) % N]; return `<line data-l="${i}" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" pathLength="1"/>`; }).join('');
-  const stars = PTS.map((p, i) => `<g class="k-star p${(i / 12) | 0}" data-s="${i}" transform="translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})"><circle class="hit" r="12"/><circle class="halo" r="8"/><circle class="core" r="2.6"/></g>`).join('');
+  const stars = PTS.map((p, i) => `<g class="k-star p${pOf(i)}" data-s="${i}" transform="translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})"><circle class="hit" r="12"/><circle class="halo" r="8"/><circle class="core" r="2.6"/></g>`).join('');
   sky.innerHTML = `<svg viewBox="0 0 320 290" role="img" aria-label="Yıldız haritası"><path class="k-fill" d="M${PTS.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L')}Z"/>${lines}${stars}</svg><p class="k-count" id="kCount"></p>`;
 }
 function drawSky() {
@@ -148,10 +193,10 @@ function mode() {
 }
 function render() {
   if (!isOpen) return;
-  const m = mode(), key = [me, D?.step, yan(), D?.mod, m].join('|');
+  const m = mode(), key = [cur, me, D?.step, yan(), D?.mod, m].join('|');
   root.dataset.mode = m;
   if (D) {
-    const s = step(), p = s.k === 'soru' ? (s.i / 12) | 0 : s.k === 'perde' ? s.p : s.k === 'giris' ? 0 : 2;
+    const s = step(), p = s.k === 'soru' ? pOf(s.i) : s.k === 'perde' ? s.p : s.k === 'giris' ? 0 : 2;
     root.dataset.perde = p;
     drawSky();
   }
@@ -193,29 +238,40 @@ const letter = (i, who, delay) => {
     ${who !== me ? `<button type="button" class="k-heart" data-heart="${i}" aria-label="Bu cevaba kalp bırak" aria-pressed="${!!h}">♥</button>` : `<span class="k-heart got" data-got="${i}" ${h ? '' : 'hidden'} title="${NAMES[other(me)]} kalp bıraktı">♥</span>`}</header>
     <div class="k-text">${ansHTML(Q[i], ans(i, who))}</div></article>`;
 };
-const qHead = i => `<p class="k-no">${PERDE[(i / 12) | 0].ad} · ${i + 1}/${N}</p><h2 class="k-q">${words(Q[i].s)}</h2>`;
+const qHead = i => `<p class="k-no">${PERDE[pOf(i)].ad} · ${i + 1}/${N}${Q[i].rol ? ' · canlandırma' : ''}</p><h2 class="k-q">${words(Q[i].s)}</h2>`;
 
 // Giriş ekranında ve üstteki "kurallar" düğmesinde aynı metin görünür.
-const STEPSUZAK = `
-    <li><b>İkiniz de aynı anda girin.</b> Telefonda ya da görüntülü konuşurken oynayın. Bir buçuk saat kadar ayırın.</li>
+const STEPSUZAK = () => `
+    <li><b>İkiniz de aynı anda girin.</b> Telefonda ya da görüntülü konuşurken oynayın. ${S.sure[0]} kadar ayırın.</li>
     <li><b>Aynı soruyu ikiniz de cevaplayın.</b> Yazıp “Mühürle”ye basın. Sesli anlatmak isterseniz “sesli anlattım”a dokunun.</li>
     <li><b>Zarflar birlikte açılır.</b> İkiniz de mühürlemeden kimse kimsenin cevabını göremez.</li>
     <li><b>Cevapları konuşun.</b> Asıl oyun burada. “Neden?” diye sorun, sevdiğiniz cevaba ♥ bırakın.</li>
     <li><b>Hazır olunca ilerleyin.</b> Sonraki soru ikiniz de basınca gelir ve gökyüzünde bir yıldız yanar.</li>
-    <li><b>Finalde dört dakika göz göze bakın.</b> Hiç konuşmadan.</li>`;
-const STEPSYAN = `
-    <li><b>Tek telefon yeter.</b> Aranıza koyun. İkiniz de açarsanız ekranlar birlikte ilerler. Bir saat kadar ayırın.</li>
+    ${S.son}`;
+const STEPSYAN = () => `
+    <li><b>Tek telefon yeter.</b> Aranıza koyun. İkiniz de açarsanız ekranlar birlikte ilerler. ${S.sure[1]} kadar ayırın.</li>
     <li><b>Soruyu sesli okuyun.</b> Kimin önce anlatacağı ekranda yazar, her soruda değişir.</li>
     <li><b>İkiniz de anlatın.</b> Yazmak yok. Biri anlatırken diğeri sadece dinlesin, sonra “neden?” diye sorsun.</li>
     <li><b>Bitince “İkimiz de anlattık”a basın.</b> Bir yıldız yanar, sonraki soru gelir.</li>
     <li><b>İsterseniz bir not bırakın.</b> Unutmak istemediğiniz bir cümle hatıra defterinize girer.</li>
-    <li><b>Finalde dört dakika göz göze bakın.</b> Hiç konuşmadan.</li>`;
+    ${S.son}`;
 const yan = () => D?.mod === 'yan';
 const modeCards = () => `<div class="k-modes" role="radiogroup" aria-label="Nasıl oynayacaksınız?">
     <button type="button" role="radio" data-mod="yan" aria-checked="${yan()}"><span class="k-duo near"><i></i><i></i></span><b>Yan yanayız</b><small>Yazmak yok, konuşarak. Tek telefon yeter.</small></button>
     <button type="button" role="radio" data-mod="uzak" aria-checked="${D?.mod === 'uzak'}"><span class="k-duo far"><i></i><i></i></span><b>Uzaktayız</b><small>Yazıp mühürlersiniz, zarflar birlikte açılır.</small></button></div>`;
+const setCards = () => `<div class="k-modes k-sets" role="radiogroup" aria-label="Hangi sorular?">${['97', '91'].map(k => `
+    <button type="button" role="radio" data-set="${k}" aria-checked="${cur === k}"><em>${SETS[k].yil}</em><b>${SETS[k].ad}</b><small>${k === '97' ? 'Hafiften derine. 36 soru, sonunda dört dakika göz göze.' : 'Daha cesur. 40 görev; flört, itiraf ve rol yapma var.'}</small></button>`).join('')}</div>`;
+const DENEY91 = `<section class="k-info"><h3>Deneyin sonunda ne olmuş?</h3>
+  <p>Psikolog Edward Dean Melinat, 1991’de birbirini tanımayan 48 kadınla 48 erkeği eşleştirdi. Her çift bir odada baş başa bir buçuk saat geçirip bu görevleri yaptı.</p>
+  <ul class="k-rules">
+    <li><b>Tek buluşma yetebiliyor.</b> Teze göre karşılıklı açılmak ve rol yapmak, tek oturumda bile hatırı sayılır bir yakınlık kurabiliyor.</li>
+    <li><b>Bir çift evlendi.</b> “36 soruyla âşık olup evlendiler” hikâyesinin aslı bu deney.</li>
+    <li><b>Asıl liste sonradan ortaya çıktı.</b> Bir meraklı Arthur Aron’a yazıp özgün görevleri istedi, liste öyle yayımlandı.</li>
+    <li><b>36 sorunun atası bu.</b> 40 görevin çoğu 1997 listesinde de var; flört ve rol yapma kısımları ise yok.</li>
+  </ul>
+  <p class="k-src">Görevler Edward Dean Melinat’ın 1991 tarihli tezine dayanır; özgün metnin hakları ona aittir. Buradaki Türkçe metin çeviri değildir, bu oyun için yeniden yazıldı. Bilgi kaynağı: tezin yayımlanan özeti ve Scientific American.</p></section>`;
 const info = () => `<section class="k-info"><h3>Nasıl oynanır?</h3>
-  <ol class="k-steps">${yan() ? STEPSYAN : STEPSUZAK}
+  <ol class="k-steps">${yan() ? STEPSYAN() : STEPSUZAK()}
   </ol></section>
   <section class="k-info"><h3>Kurallar</h3>
   <ul class="k-rules">
@@ -225,7 +281,8 @@ const info = () => `<section class="k-info"><h3>Nasıl oynanır?</h3>
     <li><b>Zorlamak yok.</b> Ağır gelen soruyu “bunu pas geç” ile atlayın, nedenini sormayın.</li>
     <li><b>Acele yok.</b> İstediğiniz yerde bırakın, kaldığınız yerden devam edersiniz.</li>
   </ul></section>
-  <section class="k-info"><h3>Deneyin sonunda ne olmuş?</h3>
+  ${cur === '91' ? DENEY91 : DENEY97}`;
+const DENEY97 = `<section class="k-info"><h3>Deneyin sonunda ne olmuş?</h3>
   <p>1997’de yayımlanan deneyde birbirini tanımayan çiftlerin bir kısmı bu soruları, bir kısmı havadan sudan soruları 45 dakika boyunca konuştu.</p>
   <ul class="k-rules">
     <li><b>Soruları konuşanlar daha fazla yakınlaştı.</b> 45 dakika sonra hissettikleri yakınlık, başka insanların en yakın ilişkilerinde hissettiği ortalama yakınlığa ulaştı.</li>
@@ -239,8 +296,8 @@ const info = () => `<section class="k-info"><h3>Nasıl oynanır?</h3>
 const VIEW = {
   bekle: () => '<p class="k-soft">gökyüzü açılıyor…</p>',
   kim: () => `<h2 class="k-title">Sen kimsin?</h2><div class="k-row"><button class="k-btn ghost" data-act="me-kagan">Kağan</button><button class="k-btn ghost" data-act="me-sinem">Sinem</button></div>`,
-  giris: () => `<h2 class="k-title">36 Soru</h2>
-    <p class="k-lead">Psikolog Arthur Aron ve ekibi, birbirini hiç tanımayan insanları 36 soruyla yakınlaştırmayı denedi. Siz yabancı değilsiniz, o yüzden daha da derine ineceksiniz.</p>
+  giris: () => `<h2 class="k-title">${S.ad}</h2><p class="k-lead">${S.lead}</p>
+    <h3 class="k-ask">Hangi sorular?</h3>${setCards()}
     <h3 class="k-ask">Nasıl oynayacaksınız?</h3>${modeCards()}${info()}${goBtn('Başlayalım')}<p class="k-small"><button class="k-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`,
   perde: () => { const p = step().p; return `<p class="k-no">${['Birinci', 'İkinci', 'Üçüncü'][p]} perde</p><h2 class="k-title big">${PERDE[p].ad}</h2><p class="k-lead">${PERDE[p].alt}</p>${goBtn(p ? 'Devam edelim' : 'İlk soruya geç')}`; },
   yaz: () => {
@@ -257,19 +314,19 @@ const VIEW = {
   yan: () => {
     const { i } = step(), q = Q[i], first = i % 2 ? 'sinem' : 'kagan';
     return `${qHead(i)}${q.sec ? `<p class="k-or">${q.sec.map(esc).join(' <i>/</i> ')}</p>` : ''}
-      ${q.ip && q.ip !== '…' ? `<p class="k-lead">${esc(q.ip.replace('Süreyi başlatıp yaz ya da sesli anlat…', 'Biriniz bitirince süreyi diğeri için yeniden başlatın.').replace('Çekinme, zaten mühürlü.', 'Gözlerinin içine bakarak söyle.').replace('Zarflar açılınca birbirinize akıl verin.', 'Sonra birbirinize akıl verin.'))}</p>` : ''}
+      ${q.ipy ?? q.ip ? `<p class="k-lead">${esc(q.ipy ?? q.ip)}</p>` : ''}
       <p class="k-turn">${seal(first)} <span>Önce <b>${NAMES[first]}</b> anlatsın, sonra ${NAMES[other(first)]}</span></p>
       ${q.dk ? `<div class="k-timer" id="kTimer"><button type="button" class="k-chip" data-act="timer">${q.dk} dakikayı başlat</button></div>` : ''}
-      <div class="k-go"><button class="k-btn" data-act="told">İkimiz de anlattık</button></div>
+      <div class="k-go"><button class="k-btn" data-act="told">${q.rol ? 'İkimiz de yaptık' : 'İkimiz de anlattık'}</button></div>
       <label class="k-note"><span>Unutmak istemediğiniz bir cümle var mı? (isteğe bağlı)</span><input id="kNote" maxlength="240" autocomplete="off" value="${esc(D.n?.[i] || '')}"></label>
       <p class="k-small"><button class="k-link" data-act="prev">önceki soru</button> · <button class="k-link" data-act="skip">bunu pas geçelim</button></p>`;
   },
   muhur: () => { const { i } = step(); return `${qHead(i)}<div class="k-envs"><div class="k-env closed ${me}">${seal(me)}<span>Senin zarfın mühürlü</span></div><div class="k-env ${other(me)}" id="kTheirs"><span class="k-pen">✎</span><span>${NAMES[other(me)]}</span></div></div>
       <p class="k-wait" id="kWait"></p><p class="k-small"><button class="k-link" data-act="edit">mührü kırıp düzelt</button></p>`; },
-  acik: () => { const { i } = step(); return `${qHead(i)}<div class="k-letters">${letter(i, 'kagan', 0.25)}${letter(i, 'sinem', 0.7)}</div>${goBtn(i === N - 1 ? 'Son bir şey kaldı' : i % 12 === 11 ? 'Perdeyi kapat' : 'Sonraki yıldız')}`; },
+  acik: () => { const { i } = step(); return `${qHead(i)}<div class="k-letters">${letter(i, 'kagan', 0.25)}${letter(i, 'sinem', 0.7)}</div>${goBtn(i === N - 1 ? (S.goz ? 'Son bir şey kaldı' : 'Gökyüzüne bak') : pOf(i + 1) !== pOf(i) ? 'Perdeyi kapat' : 'Sonraki yıldız')}`; },
   goz: () => `<p class="k-no">Son adım</p><h2 class="k-title">Dört dakika göz göze</h2>
     <p class="k-lead">Karşı karşıya geçin ya da görüntülü arayın. Hiç konuşmadan, dört dakika boyunca sadece birbirinizin gözlerine bakın. İlk dakika garip gelir, sonrası gelmez.</p>
-    <p class="k-small">Bu adım deneyin soru listesinde yok, sorular ünlenince geleneğe dönüştü.</p>
+    <p class="k-small">Bu adım 1997 listesinde yok; soruların 1991’deki ilk hâlinde üç dakika olarak geçiyor.</p>
     <div class="k-gaze" id="kGaze"><i class="kagan"></i><i class="sinem"></i><b id="kClock">4:00</b></div>
     <div id="kGazeBtns"><button class="k-btn" data-act="gaze">Hazırım</button></div><p class="k-wait" id="kWait"></p>
     <p class="k-small"><button class="k-link" data-act="go" data-label="bunu tamamladık, bitir">bunu tamamladık, bitir</button></p>`,
@@ -281,9 +338,10 @@ const VIEW = {
       if (a.talk) talk++;
       if (D.h?.[i]?.[k]) hearts++;
     }
-    return `<h2 class="k-title big">Kağan <span class="k-red">♥</span> Sinem</h2><p class="k-lead">36 soru, 36 yıldız, bir kalp. Bir yıldıza dokun, o gece ne söylediğinizi yeniden oku.</p>
+    return `<h2 class="k-title big">Kağan <span class="k-red">♥</span> Sinem</h2><p class="k-lead">${N} soru, ${N} yıldız, bir kalp. Bir yıldıza dokun, o gece ne söylediğinizi yeniden oku.</p>
       <div class="k-stats">${w ? `<span><b>${w}</b>kelime yazdınız</span>` : `<span><b>${N}</b>soruyu geride bıraktınız</span>`}${hearts || w ? `<span><b>${hearts}</b>kalp bıraktınız</span>` : `<span><b>${Object.values(D.n || {}).filter(Boolean).length}</b>hatıra notu bıraktınız</span>`}<span><b>${talk}</b>cevabı sesli anlattınız</span></div>
-      <button class="k-btn" data-act="book">Hatıra defterini aç</button><p class="k-small"><button class="k-link" data-act="reset">cevapları silip baştan başla</button></p>`;
+      <button class="k-btn" data-act="book">Hatıra defterini aç</button><p class="k-small"><button class="k-link" data-act="reset">cevapları silip baştan başla</button></p>
+      <h3 class="k-ask" style="margin-top:2.4rem">Diğer set</h3>${setCards()}`;
   },
 };
 
@@ -315,7 +373,7 @@ function liveBits() {
 }
 
 /* ---------------- cevap yazma ---------------- */
-const draftKey = () => `k36_${me}_${step().i}`;
+const draftKey = () => `k36_${cur}_${me}_${step().i}`;
 function readForm() {
   const q = Q[step().i], a = {};
   const t = $('#kText'); if (t) a.t = t.value.trim();
@@ -400,6 +458,13 @@ function setMod(m) {
   if (!mem.hidden) { closeMem(); flash(m === 'yan' ? 'Yan yana moda geçildi.' : 'Uzaktan moda geçildi.'); }
 }
 
+function setSet(id) {                            // her setin yeri ve cevapları ayrı saklanır
+  if (id === cur || !live) return;
+  navigator.vibrate?.(8);
+  if (!mem.hidden) closeMem();
+  act(() => F.setDoc(live, { set: id }, { merge: true }));
+}
+
 /* ---------------- süreler ---------------- */
 let timerI = 0, gaze = null, lock = null;
 const mmss = s => `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}`;
@@ -445,7 +510,9 @@ function stopGaze() {
 let L = null, onT = 0, typT = 0, beatT = 0, typSent = 0, onI = 0;
 function ping(v) { if (live && me) F.setDoc(live, { [me]: v }, { merge: true }).catch(() => {}); }
 function onLive(s) {
-  const d = s.data() || {}, o = me && other(me), now = (o && d[o]) || {}, was = L && o ? L[o] || {} : null;
+  const d = s.data() || {};
+  if (!unsub || (d.set || '97') !== cur) subscribe(d.set || '97');
+  const o = me && other(me), now = (o && d[o]) || {}, was = L && o ? L[o] || {} : null;
   L = d;
   if (!was) return;                              // ilk kayıt eski olabilir
   if (now.on !== was.on) { ptOn = !!now.on; clearTimeout(onT); if (ptOn) onT = setTimeout(() => { ptOn = false; liveBits(); }, 32000); }
@@ -478,7 +545,7 @@ function openMem(i) {
   memI = i;
   const list = Q.map((_, k) => k).filter(both), at = list.indexOf(i);
   mem.innerHTML = `<div class="k-sheet" role="dialog" aria-modal="true" aria-label="${i + 1}. soru"><button type="button" class="k-x" data-m="x" aria-label="Kapat">×</button>
-    <p class="k-no">${PERDE[(i / 12) | 0].ad} · ${i + 1}/${N}</p><h3>${esc(Q[i].s)}</h3>
+    <p class="k-no">${PERDE[pOf(i)].ad} · ${i + 1}/${N}</p><h3>${esc(Q[i].s)}</h3>
     ${D.n?.[i] ? `<blockquote class="k-quote">${esc(D.n[i])}</blockquote>` : ''}
     ${ans(i, 'kagan').talk && ans(i, 'sinem').talk ? '<p class="k-soft">Bu soruyu yan yana, sesli konuştunuz 🎙️</p>' : `<div class="k-letters">${['kagan', 'sinem'].map(w => `<article class="k-letter ${w}"><header>${seal(w)}<b>${NAMES[w]}</b>${D.h?.[i]?.[w] ? '<span class="k-heart got">♥</span>' : ''}</header><div class="k-text">${ansHTML(Q[i], ans(i, w))}</div></article>`).join('')}</div>`}
     <nav><button type="button" class="k-chip" data-m="${list[at - 1] ?? ''}" ${at > 0 ? '' : 'disabled'}>← önceki</button><button type="button" class="k-chip" data-m="${list[at + 1] ?? ''}" ${at < list.length - 1 ? '' : 'disabled'}>sonraki →</button></nav></div>`;
@@ -489,6 +556,8 @@ function closeMem() { mem.hidden = true; memI = -1; }
 mem.addEventListener('click', e => {
   const md = e.target.closest('[data-mod]');
   if (md) { setMod(md.dataset.mod); return; }
+  const st = e.target.closest('[data-set]');
+  if (st) { setSet(st.dataset.set); return; }
   const b = e.target.closest('[data-m]');
   if (e.target === mem || b?.dataset.m === 'x') closeMem();
   else if (b && b.dataset.m !== '') openMem(+b.dataset.m);
@@ -509,7 +578,7 @@ function toggleMap(on) {
 }
 $('#kInfo').addEventListener('click', () => {
   memI = -1;
-  mem.innerHTML = `<div class="k-sheet" role="dialog" aria-modal="true" aria-label="Kurallar"><button type="button" class="k-x" data-m="x" aria-label="Kapat">×</button>${D && D.step ? `<h3>Oyun modu</h3>${modeCards()}` : ''}${info()}</div>`;
+  mem.innerHTML = `<div class="k-sheet" role="dialog" aria-modal="true" aria-label="Kurallar"><button type="button" class="k-x" data-m="x" aria-label="Kapat">×</button>${D && D.step ? `<h3>Oyun modu</h3>${modeCards()}<h3>Soru seti</h3>${setCards()}<p class="k-small">Set değiştirince buradaki yeriniz ve cevaplarınız saklanır.</p>` : ''}${info()}</div>`;
   mem.hidden = false;
   $('.k-x', mem).focus?.();
 });
@@ -534,6 +603,8 @@ stage.addEventListener('keydown', e => {
 stage.addEventListener('click', e => {
   const md = e.target.closest('[data-mod]');
   if (md) { setMod(md.dataset.mod); return; }
+  const st = e.target.closest('[data-set]');
+  if (st) { setSet(st.dataset.set); return; }
   const c = e.target.closest('[data-c]');
   if (c) {
     stage.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-checked', b === c));
@@ -575,10 +646,10 @@ stage.addEventListener('click', e => {
     else act(() => F.updateDoc(ref, { [`goz.${me}`]: !D.goz?.[me] }));
   }
   if (a === 'book') openMem(0);
-  if (a === 'reset' && confirm('Bütün cevaplarınız kalıcı olarak silinecek ve geri getirilemez. Baştan başlayalım mı?')) {
+  if (a === 'reset' && confirm('Bu setteki bütün cevaplarınız kalıcı olarak silinecek ve geri getirilemez. Baştan başlayalım mı?')) {
     act(async () => {
       await F.setDoc(ref, fresh());
-      Object.keys(localStorage).filter(k => k.startsWith('k36_')).forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => k.startsWith(`k36_${cur}_`)).forEach(k => localStorage.removeItem(k));
     });
   }
 });
@@ -588,22 +659,16 @@ function hello() { if (isOpen && !document.hidden) ping({ on: Date.now() }); }
 document.addEventListener('visibilitychange', () => { if (isOpen) document.hidden ? ping({ on: 0, typ: 0 }) : hello(); });
 addEventListener('pagehide', () => { if (isOpen) ping({ on: 0, typ: 0 }); });
 
-addEventListener('part6:open', async () => {
-  isOpen = true;
-  const k = localStorage.getItem('g_me');
-  me = NAMES[k] ? k : null;
-  D = null; L = null; lastKey = ''; lastStep = -1; wasBoth = false; ptOn = ptTyping = false;
-  if (!sky.childElementCount) buildSky();
-  makeStars(); toggleMap(false); closeMem();
-  root.classList.add('open');
-  root.setAttribute('aria-hidden', 'false');
-  root.dataset.mode = 'bekle'; root.dataset.perde = 0;
-  stage.innerHTML = VIEW.bekle();
-  try { await connect(); }
-  catch (e) { stage.innerHTML = '<h2 class="k-title">Bağlanılamadı</h2><p class="k-lead">İnternetini kontrol edip tekrar aç.</p>'; return; }
-  if (!isOpen || unsub) return;
-  unsub = F.onSnapshot(ref, s => {
-    if (!s.exists()) { if (!s.metadata?.fromCache) F.setDoc(ref, fresh()).catch(() => {}); return; }
+function subscribe(id) {
+  unsub?.(); stopGaze(); clearInterval(timerI);
+  useSet(id);
+  D = null; lastKey = ''; lastStep = -1; wasBoth = false;
+  toggleMap(false);
+  ref = F.doc(db, 'game', S.doc);
+  const mine = ref;
+  unsub = F.onSnapshot(mine, s => {
+    if (mine !== ref) return;
+    if (!s.exists()) { if (!s.metadata?.fromCache) F.setDoc(mine, fresh()).catch(() => {}); return; }
     const first = !D;
     D = s.data();
     const bothGaze = !!(D.goz?.kagan && D.goz?.sinem);
@@ -612,7 +677,23 @@ addEventListener('part6:open', async () => {
     wasBoth = bothGaze;
     advance();
   }, () => flash('Bağlantı koptu.'));
-  unsubLive = F.onSnapshot(live, onLive, () => {});
+  render();
+}
+addEventListener('part6:open', async () => {
+  isOpen = true;
+  const k = localStorage.getItem('g_me');
+  me = NAMES[k] ? k : null;
+  D = null; L = null; lastKey = ''; lastStep = -1; wasBoth = false; ptOn = ptTyping = false;
+  if (!cur) useSet('97');
+  makeStars(); toggleMap(false); closeMem();
+  root.classList.add('open');
+  root.setAttribute('aria-hidden', 'false');
+  root.dataset.mode = 'bekle'; root.dataset.perde = 0;
+  stage.innerHTML = VIEW.bekle();
+  try { await connect(); }
+  catch (e) { stage.innerHTML = '<h2 class="k-title">Bağlanılamadı</h2><p class="k-lead">İnternetini kontrol edip tekrar aç.</p>'; return; }
+  if (!isOpen || unsubLive) return;
+  unsubLive = F.onSnapshot(live, onLive, () => { if (!unsub) subscribe('97'); });   // önce seçili set öğrenilir
   hello();
   onI = setInterval(hello, 14000);
   render();
