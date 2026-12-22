@@ -779,11 +779,29 @@ html { -webkit-text-size-adjust: 100%; }
   .g-compose { padding-left: 64px; }     /* sol alttaki müzik düğmesine yer */
 }
 
-/* sohbette "yazıyor…" */
-.g-typing { height: 1.6rem; flex: 0 0 auto; padding: 0 1.1rem; font-size: .84rem; color: var(--g-soft); opacity: 0; transition: opacity .25s; }
-.g-typing.show { opacity: 1; }
-.g-chat-toggle.typing { border-color: var(--g-wine); color: var(--g-wine); }
-.g-chat-toggle.typing::after { content: 'yazıyor…'; font-size: .85em; }
+/* sohbette "yazıyor…" baloncuğu */
+.g-msgs { overscroll-behavior: contain; }
+.g-typing { display: none; }
+.g-typing.show { display: flex; align-items: center; gap: .3rem; padding: .8rem .9rem; animation: gBubble .28s both var(--ease); transform-origin: 0 100%; }
+.g-typing i, .g-chat-toggle.typing::after { width: .45rem; height: .45rem; border-radius: 50%; background: var(--g-soft); }
+.g-typing i { animation: gBounce 1.2s infinite ease-in-out; }
+.g-typing i:nth-child(2) { animation-delay: .16s; }
+.g-typing i:nth-child(3) { animation-delay: .32s; }
+@keyframes gBounce { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-.3rem); opacity: 1; } }
+@keyframes gBubble { from { opacity: 0; transform: scale(.7); } }
+/* sohbet kapalıyken düğmede atan nokta */
+.g-chat-toggle.typing { border-color: var(--g-wine); }
+.g-chat-toggle.typing::after { content: ''; background: var(--g-wine); animation: gBounce 1.2s infinite ease-in-out; }
+
+@media (max-width: 900px) {
+  .g-chat { height: 72dvh; }
+  .g-chat.kb { transition: none; }
+  .g-chat.kb .g-compose { padding: .6rem .8rem; }        /* klavye açıkken müzik düğmesi altta kalır */
+  .g-compose input { font-size: 16px; }                  /* daha küçüğünde iPhone sayfayı yakınlaştırıyor */
+  .g-compose button { min-height: 44px; }
+  .g-rep { padding: .35rem .2rem; margin-top: -.2rem; margin-bottom: -.2rem; }
+  .g-chat-close { width: 44px; height: 44px; margin: -.6rem -.6rem -.6rem 0; }
+}
 
 /* ============ IV · OK MU NOK MU ============ */
 .ch-card { width: min(22vw, 290px); }

@@ -6,7 +6,7 @@
 //  Sorular: ok-sorular.csv · Oyun durumu: Firestore → game/okroom (+ chat)
 // =====================================================
 
-import { createTyping } from './typing.js';
+import { createTyping, fitKeyboard } from './typing.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const QURL = 'ok-sorular.csv';
@@ -252,6 +252,7 @@ function renderChat(snap) {
       <p>${esc(m.text)}</p>
       <span class="g-meta">${esc(NAMES[m.from] || '?')} · ${hhmm(m.at)}<button type="button" class="g-rep" data-rep="${esc(m.id)}">↩ yanıtla</button></span>
     </div>`).join('') : '<p class="g-empty">Henüz mesaj yok. İlk sen yaz 💬</p>';
+  typing.attach();
   if (nearBottom || mineNew) msgsEl.scrollTop = msgsEl.scrollHeight;
 }
 function showUnread() { const b = $('#oUnread'); b.textContent = unread; b.hidden = !unread; }
@@ -283,7 +284,8 @@ $('#oCompose').addEventListener('submit', e => {
   F.addDoc(chatCol, { from: me, text: text.slice(0, 300), at: F.serverTimestamp(), reply })
     .catch(() => { input.value = text; flash('Mesaj gönderilemedi.'); });
 });
-const typing = createTyping({ input, el: $('#oTyping'), toggle: $('#oChatToggle'), names: NAMES, me: () => me, other });
+const typing = createTyping({ input, list: msgsEl, el: $('#oTyping'), toggle: $('#oChatToggle'), names: NAMES, me: () => me, other });
+fitKeyboard({ chat: chatEl, list: msgsEl, form: $('#oCompose') });
 function updateCompose() {
   input.disabled = !me;
   input.placeholder = me ? 'Bir şey yaz…' : 'Önce kim olduğunu seç';
@@ -291,6 +293,7 @@ function updateCompose() {
 function setChat(show) {
   chatShown = show;
   chatEl.classList.toggle('show', show);
+  if (!show) input.blur();                     // telefonda klavye de kapansın
   if (show) { unread = 0; showUnread(); msgsEl.scrollTop = msgsEl.scrollHeight; }
 }
 $('#oChatToggle').addEventListener('click', () => setChat(!chatShown));
