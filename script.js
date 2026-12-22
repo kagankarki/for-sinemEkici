@@ -846,7 +846,7 @@
     if (splashDone || !assetsReady || !introTimerDone) return;
     splashDone = true;
     splash.classList.add('out');
-    showChooser();                                    // jenerik çözülürken altta bölüm seçimi belirir
+    if (startPart === 1) openPart(1); else showChooser();   // jenerik çözülürken altta bölüm seçimi belirir
     setTimeout(() => splash.remove(), 1900);
   }
 
@@ -854,20 +854,71 @@
   const chooser = $('#chooser');
   function showChooser() { chooser.classList.add('show'); chooser.setAttribute('aria-hidden', 'false'); }
   function hideChooser() { chooser.classList.remove('show'); chooser.setAttribute('aria-hidden', 'true'); }
-  $$('.ch-card', chooser).forEach(card => card.addEventListener('click', () => {
+
+  /* Her bölümün kendi adresi var (#gul, #dilek, #ibre, #ok): sayfa yenilenince
+     aynı bölüm açılır, tarayıcının geri/ileri düğmeleri de bölümler arasında gezer. */
+  const PARTS = {
+    1: { hash: '#gul', title: 'Siyah Gül' },
+    2: { hash: '#dilek', title: '12 Dilek', back: '#wishes .w-back' },
+    3: { hash: '#ibre', title: 'İbre', back: '#gBack' },
+    4: { hash: '#ok', title: 'Ok mu Nok mu', back: '#oBack' },
+  };
+  const partOf = hash => +Object.keys(PARTS).find(n => PARTS[n].hash === hash) || 0;
+  const startPart = partOf(location.hash);
+  let curPart = 0, fromHistory = false;
+  function setUrl(n, how) {
+    history[how](null, '', PARTS[n]?.hash || location.pathname + location.search);
+  }
+  function openPart(n) {
+    curPart = n;
+    document.title = PARTS[n].title;
     hideChooser();
-    if (card.dataset.part === '1') {
+    if (n === 1) {
       document.body.classList.remove('splashing');
       document.body.classList.add('loaded');
     } else {
       document.body.classList.add('in-overlay');
-      dispatchEvent(new CustomEvent(`part${card.dataset.part}:open`));
+      dispatchEvent(new CustomEvent(`part${n}:open`));
     }
+  }
+  function toChooser() {
+    curPart = 0;
+    document.title = 'Siyah Gül';
+    showChooser();
+  }
+  $$('.ch-card', chooser).forEach(card => card.addEventListener('click', () => {
+    const n = +card.dataset.part;
+    setUrl(n, 'pushState');
+    openPart(n);
   }));
   ['part2:close', 'part3:close', 'part4:close'].forEach(ev => addEventListener(ev, () => {
     document.body.classList.remove('in-overlay');
-    showChooser();
+    if (!fromHistory) setUrl(0, 'replaceState');
+    toChooser();
   }));
+  addEventListener('popstate', () => {
+    const n = partOf(location.hash);
+    if (n === curPart || !splashDone) return;
+    if (curPart > 1) {
+      fromHistory = true;
+      $(PARTS[curPart].back).click();
+      fromHistory = false;
+      if (curPart) { setUrl(curPart, 'pushState'); return; }   // dilek yanarken çıkılmaz
+    } else if (curPart === 1) {
+      document.body.classList.add('splashing');
+      document.body.classList.remove('loaded');
+      scrollTo(0, 0);
+      toChooser();
+    }
+    if (n) openPart(n);
+  });
+  if (startPart === 1) introTimerDone = true;       // jenerik beklenmez, gül yüklenince açılır
+  else if (startPart) {
+    splashDone = true;
+    splash.remove();
+    // bölümlerin kendi dosyaları (module) DOMContentLoaded'dan önce çalışmış olur
+    addEventListener('DOMContentLoaded', () => openPart(startPart), { once: true });
+  }
   function splashReady() { assetsReady = true; endSplash(); }
   document.addEventListener('visibilitychange', () => {
     if (!musicOn) return;
