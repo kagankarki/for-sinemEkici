@@ -24,7 +24,7 @@ const fresh = () => ({
 });
 
 /* ---------------- sorular (CSV) ---------------- */
-let QS = null;
+let QS = null, QSET = 0;   // QSET: soru listesinin özeti; liste değişince sorulmuşlar sıfırlanır
 function parseCSV(text) {
   const rows = []; let row = [], f = '', q = false;
   for (let i = 0; i < text.length; i++) {
@@ -53,6 +53,8 @@ async function loadQuestions() {
   const ck = head.indexOf('konu'), cs = head.indexOf('soru');
   QS = rows.map(r => ({ konu: (r[ck] || '').trim(), text: (r[cs] || '').trim() })).filter(x => x.text);
   if (!QS.length) throw new Error('csv');
+  QSET = 0;
+  for (const ch of QS.map(x => x.text).join('|')) QSET = (QSET * 31 + ch.codePointAt(0)) >>> 0;
   return QS;
 }
 
@@ -111,12 +113,12 @@ async function tryStart() {
   busy.start = false;
 }
 function newRound(d) {
-  let used = (d.used || []).filter(i => Number.isInteger(i) && i < QS.length);
+  let used = (d.qset === QSET ? d.used || [] : []).filter(i => Number.isInteger(i) && i < QS.length);
   let pool = QS.map((_, i) => i).filter(i => !used.includes(i));
   if (!pool.length) { used = []; pool = QS.map((_, i) => i); }   // 100 soru bitti: baştan karıştır
   const i = pool[(Math.random() * pool.length) | 0];
   return {
-    phase: 'play', round: (d.round || 0) + 1, used: [...used, i],
+    phase: 'play', round: (d.round || 0) + 1, used: [...used, i], qset: QSET,
     card: { i, konu: QS[i].konu, text: QS[i].text },
     picks: { kagan: '', sinem: '' },
   };
