@@ -6,7 +6,7 @@
 //  Sorular: ok-sorular.csv · Oyun durumu: Firestore → game/okroom (+ chat)
 // =====================================================
 
-import { createTyping, fitKeyboard } from './typing.js?v=9';
+import { createTyping, fitKeyboard } from './typing.js?v=10';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const QURL = 'ok-sorular.csv';

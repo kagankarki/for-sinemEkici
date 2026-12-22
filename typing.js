@@ -10,16 +10,28 @@ const PING = 2000, HIDE = 4500;
 export function createTyping({ input, list, el, toggle, names, me, other }) {
   let F = null, ref = null, unsub = null, last = null, sentAt = 0, active = false, hideT = 0;
 
-  function show(on) {
-    clearTimeout(hideT);
+  // iki baloncuk: solda karşı taraf, sağda ben (aynı anda görünebilir)
+  const dots = '<i></i><i></i><i></i>';
+  el.innerHTML = `<div class="g-msg them g-typing"><b></b>${dots}</div><div class="g-msg me g-typing"><b></b>${dots}</div>`;
+  const [theirs, mine] = el.children;
+  let mineT = 0;
+
+  function bubble(node, who, on) {
     const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-    if (on) {
-      el.setAttribute('aria-label', `${names[other(me())]} yazıyor`);
-      hideT = setTimeout(() => show(false), HIDE);
-    }
-    el.classList.toggle('show', on);
+    if (on) node.firstChild.textContent = names[who];
+    node.classList.toggle('show', on);
     if (on && atBottom) list.scrollTop = list.scrollHeight;   // eski mesajlara bakıyorsa yerinden oynatma
+  }
+  function show(on) {                    // karşı taraf
+    clearTimeout(hideT);
+    if (on) hideT = setTimeout(() => show(false), HIDE);
+    bubble(theirs, other(me()), on);
     toggle.classList.toggle('typing', on);
+  }
+  function showMine(on) {                // ben
+    clearTimeout(mineT);
+    if (on) mineT = setTimeout(() => showMine(false), HIDE);
+    bubble(mine, me(), on);
   }
   function send(v) {
     if (ref && me()) F.setDoc(ref, { [me()]: v }, { merge: true }).catch(() => {});
@@ -27,9 +39,11 @@ export function createTyping({ input, list, el, toggle, names, me, other }) {
   function clear() {                     // gönderdi, sildi ya da çıktı
     if (active) send(0);
     active = false; sentAt = 0;
+    showMine(false);
   }
   input.addEventListener('input', () => {
     if (!input.value.trim()) { clear(); return; }
+    if (me()) showMine(true);
     const now = Date.now();
     if (now - sentAt < PING) return;
     active = true; sentAt = now;
@@ -73,4 +87,24 @@ export function fitKeyboard({ chat, list, form }) {
   };
   vv.addEventListener('resize', fit);
   vv.addEventListener('scroll', fit);
+}
+
+/* Oyun açıkken siteye yeni sürüm gelirse sayfa kendini yeniler (aynı bölüm açılır).
+   Yalnızca oyunlarda ve yazı kutusu boşken: yarım kalan yazı kaybolmasın. */
+const VERSION = new URL(import.meta.url).searchParams.get('v');
+async function checkVersion() {
+  const inGame = document.body.classList.contains('in-game');
+  const writing = [...document.querySelectorAll('.g-compose input')].some(i => i.value.trim());
+  if (!inGame || writing || document.hidden) return;
+  try {
+    const res = await fetch(location.pathname, { cache: 'no-store' });
+    const v = (await res.text()).match(/okgame\.js\?v=(\d+)/)?.[1];
+    if (!res.ok || !v || !(+v > +VERSION) || sessionStorage.getItem('g_ver') === v) return;
+    sessionStorage.setItem('g_ver', v);  // aynı sürüm için en fazla bir kez
+    location.reload();
+  } catch (e) { /* bağlantı yok: sonra tekrar bakılır */ }
+}
+if (typeof document !== 'undefined' && VERSION) {
+  setInterval(checkVersion, 60000);
+  document.addEventListener('visibilitychange', checkVersion);
 }
