@@ -1,13 +1,13 @@
 // =====================================================
 //  IV · OK MU NOK MU — iki kişilik çevrimiçi oyun
 //  İkisi de "Hazırım" der → tur başlar. 100 sorudan rastgele biri gelir
-//  (bitince baştan karışır). İkisi de aynı anda gizlice OK ya da NOK seçer;
+//  (hepsi bitince istatistik ekranı açılır). İkisi de aynı anda gizlice OK ya da NOK seçer;
 //  ikisi de seçince cevaplar birlikte açılır.
 //  Sorular: ok-sorular.csv · Oyun durumu: Firestore → game/okroom (+ chat)
 // =====================================================
 
-import { createTyping, fitKeyboard } from './typing.js?v=11';
-import { createReactions } from './reactions.js?v=11';
+import { createTyping, fitKeyboard } from './typing.js?v=12';
+import { createReactions } from './reactions.js?v=12';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const QURL = 'ok-sorular.csv';
@@ -97,8 +97,9 @@ function onRoom() {
   if (G.phase === 'reveal' && prevPhase === 'play') {
     if (G.picks.kagan === G.picks.sinem) sfx().sunrise?.(); else sfx().crackle?.();
   }
+  if (G.phase === 'done' && prevPhase === 'reveal') sfx().sunrise?.();
   prevPhase = G.phase;
-  $('#oScore').textContent = G.played ? `Tur ${G.round} · aynı cevap ${G.same}/${G.played}` : (G.round ? `Tur ${G.round}` : '');
+  $('#oScore').textContent = G.phase === 'done' ? 'Bitti 🎉' : G.played ? `Tur ${G.round}/${QS.length} · aynı cevap ${G.same}/${G.played}` : (G.round ? `Tur ${G.round}` : '');
   render();
 }
 
@@ -115,13 +116,17 @@ async function tryStart() {
   } catch (e) { if (e && e.message === 'csv') flash('Sorular yüklenemedi.'); }
   busy.start = false;
 }
+// Yeni soru seti gelince sayaçlar sıfırdan başlar, eski set "past" içinde özet olarak kalır.
+const archive = d => [...(d.past || []), ...(d.played ? [{ played: d.played, same: d.same || 0 }] : [])];
+const finished = d => d.qset === QSET && ((d.used || []).length >= QS.length || (d.played || 0) >= QS.length);
 function newRound(d) {
-  let used = (d.qset === QSET ? d.used || [] : []).filter(i => Number.isInteger(i) && i < QS.length);
-  let pool = QS.map((_, i) => i).filter(i => !used.includes(i));
-  if (!pool.length) { used = []; pool = QS.map((_, i) => i); }   // 100 soru bitti: baştan karıştır
+  if (finished(d)) return { phase: 'done' };                    // sorular bitti: başa sarma, istatistiği göster
+  const same = d.qset === QSET, used = same ? d.used || [] : [];
+  const pool = QS.map((_, i) => i).filter(i => !used.includes(i));
   const i = pool[(Math.random() * pool.length) | 0];
   return {
-    phase: 'play', round: (d.round || 0) + 1, used: [...used, i], qset: QSET,
+    ...(same ? {} : { same: 0, played: 0, oks: { kagan: 0, sinem: 0 }, log: {}, past: archive(d) }),
+    phase: 'play', round: (same ? d.round || 0 : 0) + 1, used: [...used, i], qset: QSET,
     card: { i, konu: QS[i].konu, text: QS[i].text },
     picks: { kagan: '', sinem: '' },
   };
@@ -135,6 +140,7 @@ async function tryReveal() {
       if (!d || d.phase !== 'play' || !bothPicked(d)) return;
       const k = d.picks.kagan, s = d.picks.sinem, oks = d.oks || {};
       tx.update(ref, {
+        ...(d.qset === QSET ? { log: { ...(d.log || {}), [d.card.i]: [k, s] } } : {}),   // istatistik için cevaplar
         phase: 'reveal', played: (d.played || 0) + 1, same: (d.same || 0) + (k === s ? 1 : 0),
         oks: { kagan: (oks.kagan || 0) + (k === 'ok' ? 1 : 0), sinem: (oks.sinem || 0) + (s === 'ok' ? 1 : 0) },
       });
@@ -158,8 +164,9 @@ function render(force) {
   else if (!G) h = '<p class="g-wait">oda hazırlanıyor…</p>';
   else if (G.phase === 'lobby') h = lobbyView();
   else if (G.phase === 'play') h = playView();
+  else if (G.phase === 'done') h = doneView();
   else h = revealView();
-  panel.innerHTML = h + (me && G ? '<p class="g-foot"><button class="g-link" data-act="reset">oyunu sıfırla</button></p>' : '');
+  panel.innerHTML = h + (me && G && G.phase !== 'done' ? '<p class="g-foot"><button class="g-link" data-act="reset">oyunu sıfırla</button></p>' : '');
   updateCompose();
 }
 const dot = k => `<i class="g-dot" style="background:${COL[k]}"></i>`;
@@ -203,7 +210,30 @@ function revealView() {
     <p class="g-verdict"><strong>${same ? 'Aynı cevap! 💘' : 'Burada ayrıldınız 😅'}</strong> ${same
       ? (k === 'ok' ? 'İkiniz de “olur” dediniz.' : 'İkiniz de “olmaz” dediniz.')
       : 'Bunu bir kahve eşliğinde konuşmanız lazım.'}</p>
-    <button class="g-btn big" data-act="next">Sonraki soru</button>`;
+    <button class="g-btn big" data-act="next">${finished(G) ? 'İstatistiğinizi görün' : 'Sonraki soru'}</button>`;
+}
+const pc = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const bar = (label, v, color, i) => `<div class="s-bar"><span>${label}</span><b>%${v}</b><i style="--w:${v}%;--c:${color};--i:${i}"></i></div>`;
+function doneView() {
+  const n = G.played || 0, u = pc(G.same || 0, n), isNew = G.qset !== QSET;
+  const ok = { kagan: pc(G.oks?.kagan || 0, n), sinem: pc(G.oks?.sinem || 0, n) };
+  const log = isNew ? [] : Object.entries(G.log || {}).filter(([i]) => QS[i]).map(([i, [k, s]]) => ({ ...QS[i], k, s }));
+  const both = v => log.filter(x => x.k === v && x.s === v).length, split = log.filter(x => x.k !== x.s);
+  const topics = [...new Set(log.map(x => x.konu))].map(t => { const q = log.filter(x => x.konu === t); return [t, pc(q.filter(x => x.k === x.s).length, q.length)]; }).sort((a, b) => b[1] - a[1]);
+  const [t1, t2] = u >= 85 ? ['Aynı kafasınız!', 'Neredeyse her şeye aynı cevabı verdiniz 💘'] : u >= 65 ? ['Çok uyumlusunuz', 'Ayrıldığınız yerler de işin tuzu biberi.']
+    : u >= 45 ? ['Yarı yarıya', 'Konuşacak çok şeyiniz var, ne güzel.'] : ['Zıt kutuplar', 'Birbirini çeken cinsten 😄'];
+  const past = G.past || [], pn = past.reduce((a, p) => a + p.played, 0), ps = past.reduce((a, p) => a + p.same, 0);
+  return `<h3>Bütün sorular bitti 🎉</h3><p class="g-lead">Birlikte ${n} soru cevapladınız.</p>
+    <div class="g-result"><b>%${u}</b><span>aynı cevap (${G.same || 0}/${n})</span></div>
+    <p class="g-verdict"><strong>${t1}</strong> ${t2}</p>
+    <div class="s-box"><h4>Kim daha çok OK dedi?</h4>${bar(dot('kagan') + ' Kağan', ok.kagan, COL.kagan, 0)}${bar(dot('sinem') + ' Sinem', ok.sinem, COL.sinem, 1)}
+      <p class="s-note">${ok.kagan === ok.sinem ? 'İkiniz de aynı derecede rahatsınız.' : `Daha rahat olan: ${NAMES[ok.kagan > ok.sinem ? 'kagan' : 'sinem']}.`}</p></div>
+    ${log.length ? `<div class="s-tiles"><span><b>${both('ok')}</b>ikiniz de OK</span><span><b>${both('nok')}</b>ikiniz de NOK</span><span><b>${split.length}</b>ayrıldınız</span></div>
+    <div class="s-box"><h4>Konu konu aynı cevap</h4>${topics.map(([t, v], i) => bar(esc(t), v, '#8e1b36', i)).join('')}</div>` : ''}
+    ${split.length ? `<details class="s-box"><summary>Ayrıldığınız sorular (${split.length})</summary><ul>${split.map(x => `<li>${esc(x.text)}<small>${dot('kagan')} ${LABEL[x.k]} &nbsp; ${dot('sinem')} ${LABEL[x.s]}</small></li>`).join('')}</ul></details>` : ''}
+    ${!isNew && log.length < n ? `<p class="g-small">${log.length ? `Konu dökümü son ${log.length} cevaptan; daha` : 'Konu dökümü yok: daha'} önceki cevaplarınız tek tek kaydedilmemişti.</p>` : ''}
+    ${pn ? `<p class="g-small">Önceki sorularda: ${pn} soru, %${pc(ps, pn)} aynı cevap.</p>` : ''}
+    <button class="g-btn big" data-act="${isNew ? 'next' : 'again'}">${isNew ? 'Yeni sorular geldi, başla' : 'Baştan oyna'}</button>`;
 }
 
 panel.addEventListener('click', e => {
@@ -228,9 +258,10 @@ panel.addEventListener('click', e => {
     await loadQuestions();
     await F.runTransaction(db, async tx => {
       const d = (await tx.get(ref)).data();
-      if (d && d.phase === 'reveal') tx.update(ref, newRound(d));
+      if (d && (d.phase === 'reveal' || (d.phase === 'done' && d.qset !== QSET))) tx.update(ref, newRound(d));
     });
   });
+  if (a === 'again' && confirm('Aynı soruları baştan oynayalım mı? Bu oyunun sonucu özet olarak saklanır.')) act(() => F.setDoc(ref, { ...fresh(), qset: QSET, log: {}, past: archive(G) }));
   if (a === 'reset' && confirm('Oyunu sıfırlayalım mı? Puanlar ve sorular baştan başlar.')) act(() => F.setDoc(ref, fresh()));
 });
 

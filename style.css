@@ -969,3 +969,30 @@ html { -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) {
   #liste.open .l-paper, .l-item, .g-picker, .g-picker button, .g-reacts.pop button { animation: none; }
 }
+
+/* ============ OYUN SONU İSTATİSTİĞİ ============ */
+#game.ended .g-dialbox { display: none; }
+#game.ended .g-panel { margin-top: 0; }
+.s-box { text-align: left; background: var(--g-card); border: 1px solid var(--g-line); border-radius: 16px; padding: 1.1rem 1.2rem; margin: 0 0 1rem; }
+.s-box h4, .s-box summary { font: inherit; font-weight: 600; font-size: 1rem; margin: 0 0 .8rem; }
+.s-box summary { cursor: pointer; margin: 0; }
+.s-box[open] summary { margin-bottom: .8rem; }
+.s-bar { display: grid; grid-template-columns: 1fr auto; gap: .3rem .6rem; font-size: .92rem; margin-bottom: .75rem; }
+.s-bar b, .s-topic b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.s-bar i { grid-column: 1 / -1; height: 8px; border-radius: 8px; background: linear-gradient(var(--c), var(--c)) no-repeat 0 0 / var(--w) 100%, #f3eef0; animation: sGrow .9s calc(.3s + var(--i) * 70ms) both var(--ease); }
+@keyframes sGrow { from { background-size: 0 100%, auto; } }
+.s-note { font-size: .86rem; color: var(--g-soft); margin: .2rem 0 0; }
+.s-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-bottom: 1rem; }
+.s-tiles span { background: var(--g-card); border: 1px solid var(--g-line); border-radius: 14px; padding: .8rem .4rem; font-size: .82rem; color: var(--g-soft); }
+.s-tiles b { display: block; font-size: 1.6rem; line-height: 1.2; color: var(--g-ink); }
+.s-box ul { list-style: none; margin: 0; padding: 0; }
+.s-box li { padding: .6rem 0; border-top: 1px solid var(--g-line); font-size: .95rem; line-height: 1.4; }
+.s-box li:first-child { border-top: none; padding-top: 0; }
+.s-box li small { display: block; margin-top: .2rem; font-size: .82rem; color: var(--g-soft); }
+.s-topic { margin-bottom: 1.1rem; }
+.s-topic p { display: flex; justify-content: space-between; gap: 1rem; font-size: .92rem; }
+.s-topic .s-ends { font-size: .78rem; color: var(--g-soft); }
+.s-track { position: relative; height: 6px; margin: .65rem 8px; border-radius: 6px; background: #f0e9ec; }
+.s-track i { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(60, 25, 35, .3); animation: sDot .9s calc(.3s + var(--i) * 70ms) both var(--ease); }
+@keyframes sDot { from { left: 50%; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .s-bar i, .s-track i { animation: none; } }

@@ -7,8 +7,8 @@
 //  Sorular: ibre-sorular.csv · Oyun durumu: Firestore → game/room (+ chat)
 // =====================================================
 
-import { createTyping, fitKeyboard } from './typing.js?v=11';
-import { createReactions } from './reactions.js?v=11';
+import { createTyping, fitKeyboard } from './typing.js?v=12';
+import { createReactions } from './reactions.js?v=12';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const QURL = 'ibre-sorular.csv';
@@ -122,8 +122,11 @@ function onRoom() {
       if (u >= 90) { sfx().sunrise?.(); setTimeout(burst, 800); } else sfx().crackle?.();
     }
   }
+  const ended = G.phase === 'done';
+  if (ended && prevPhase === 'reveal') sfx().sunrise?.();
+  if (root.classList.contains('ended') !== ended) { root.classList.toggle('ended', ended); if (!ended) sizeDial(); }
   prevPhase = G.phase;
-  $('#gScore').textContent = G.played ? `Tur ${G.round} · ortalama uyum %${Math.round(G.sum / G.played)}` : (G.round ? `Tur ${G.round}` : '');
+  $('#gScore').textContent = ended ? 'Bitti 🎉' : G.played ? `Tur ${G.round}/${total()} · ortalama uyum %${Math.round(G.sum / G.played)}` : (G.round ? `Tur ${G.round}` : '');
   $('#gLabL').textContent = G.card?.sol || '';
   $('#gLabR').textContent = G.card?.sag || '';
   cv.classList.toggle('drag', canDrag());
@@ -143,16 +146,19 @@ async function tryStart() {
   } catch (e) { if (e && e.message === 'csv') flash('Sorular yüklenemedi.'); }
   busy.start = false;
 }
+// Yeni soru seti gelince sayaçlar sıfırdan başlar, eski set "past" içinde özet olarak kalır.
+const total = () => TOPICS.reduce((a, T) => a + T.qs.length, 0);
+const archive = d => [...(d.past || []), ...(d.played ? [{ played: d.played, sum: d.sum || 0 }] : [])];
+const finished = d => d.qset === QSET && ((d.used || []).length >= total() || (d.played || 0) >= total());
 function newRound(d) {
-  const round = (d.round || 0) + 1, t = (round - 1) % TOPICS.length, T = TOPICS[t];
-  let used = (d.qset === QSET ? d.used || [] : []).filter(k => typeof k === 'string');
-  let pool = T.qs.map((_, i) => i).filter(i => !used.includes(`${t}-${i}`));
-  if (!pool.length) {                          // bu konunun soruları bittiyse konuyu baştan karıştır
-    used = used.filter(k => !k.startsWith(t + '-'));
-    pool = T.qs.map((_, i) => i);
-  }
-  const q = pool[(Math.random() * pool.length) | 0];
+  if (finished(d)) return { phase: 'done' };                    // sorular bitti: başa sarma, istatistiği göster
+  const same = d.qset === QSET, used = same ? d.used || [] : [], round = (same ? d.round || 0 : 0) + 1;
+  const left = t => TOPICS[t].qs.map((_, i) => i).filter(i => !used.includes(`${t}-${i}`));
+  let t = (round - 1) % TOPICS.length;
+  while (!left(t).length) t = (t + 1) % TOPICS.length;          // sorusu biten konuyu atla
+  const T = TOPICS[t], pool = left(t), q = pool[(Math.random() * pool.length) | 0];
   return {
+    ...(same ? {} : { sum: 0, played: 0, log: {}, past: archive(d) }),
     phase: 'play', round, last: null, used: [...used, `${t}-${q}`], qset: QSET,
     card: { t, q, name: T.name, icon: T.icon, sol: T.sol, sag: T.sag, text: T.qs[q] },
     picks: { kagan: { v: 50, locked: false }, sinem: { v: 50, locked: false } },
@@ -166,7 +172,8 @@ async function tryReveal() {
       const d = (await tx.get(ref)).data();
       if (!d || d.phase !== 'play' || !bothLocked(d)) return;
       const u = Math.round(100 - Math.abs(d.picks.kagan.v - d.picks.sinem.v));
-      tx.update(ref, { phase: 'reveal', last: { uyum: u }, sum: (d.sum || 0) + u, played: (d.played || 0) + 1 });
+      const log = d.qset === QSET ? { log: { ...(d.log || {}), [`${d.card.t}-${d.card.q}`]: [Math.round(d.picks.kagan.v), Math.round(d.picks.sinem.v)] } } : {};   // istatistik için cevaplar
+      tx.update(ref, { ...log, phase: 'reveal', last: { uyum: u }, sum: (d.sum || 0) + u, played: (d.played || 0) + 1 });
     });
   } catch (e) { /* diğer taraf açmış olabilir */ }
   busy.reveal = false;
@@ -187,8 +194,9 @@ function renderPanel(force) {
   else if (!G) h = '<p class="g-wait">oda hazırlanıyor…</p>';
   else if (G.phase === 'lobby') h = lobbyView();
   else if (G.phase === 'play') h = playView();
+  else if (G.phase === 'done') h = doneView();
   else h = revealView();
-  panel.innerHTML = h + (me && G ? '<p class="g-foot"><button class="g-link" data-act="reset">oyunu sıfırla</button></p>' : '');
+  panel.innerHTML = h + (me && G && G.phase !== 'done' ? '<p class="g-foot"><button class="g-link" data-act="reset">oyunu sıfırla</button></p>' : '');
   updateCompose();
 }
 const dot = k => `<i class="g-dot" style="background:${COL[k]}"></i>`;
@@ -229,7 +237,29 @@ function revealView() {
     <div class="g-result"><b>%${u}</b><span>uyum</span></div>
     <p class="g-verdict"><strong>${t1}</strong> ${t2}</p>
     <p class="g-status"><span>${dot('kagan')} Kağan</span><span>${dot('sinem')} Sinem</span></p>
-    <button class="g-btn big" data-act="next">Sonraki soru</button>`;
+    <button class="g-btn big" data-act="next">${finished(G) ? 'İstatistiğinizi görün' : 'Sonraki soru'}</button>`;
+}
+function doneView() {
+  const n = G.played || 0, avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), u = n ? Math.round((G.sum || 0) / n) : 0, isNew = G.qset !== QSET;
+  const log = isNew ? [] : Object.entries(G.log || {}).map(([key, [k, s]]) => { const [t, q] = key.split('-'); return { t: +t, text: TOPICS[t]?.qs[q], k, s, u: 100 - Math.abs(k - s) }; }).filter(x => x.text);
+  const [t1, t2] = u >= 85 ? ['Aynı kafasınız!', 'İbreleriniz neredeyse hep üst üste 💘'] : u >= 70 ? ['Çok uyumlusunuz', 'Ufak farklar var, o kadar.']
+    : u >= 55 ? ['Ortası bulunur', 'Konuşacak güzel konularınız var.'] : ['Zıt kutuplar', 'Birbirini çeken cinsten 😄'];
+  const topics = TOPICS.map((T, t) => { const q = log.filter(x => x.t === t); return { T, n: q.length, k: avg(q.map(x => x.k)), s: avg(q.map(x => x.s)), u: Math.round(avg(q.map(x => x.u))) }; }).filter(x => x.n);
+  const by = [...log].sort((a, b) => a.u - b.u), far = by.slice(0, 5).filter(x => x.u < 70), near = by.slice(-3).reverse().filter(x => x.u >= 85);
+  const li = x => `<li>${esc(TOPICS[x.t].icon)} ${esc(x.text)}<small>%${x.u} uyum · ${dot('kagan')} ${x.k} &nbsp; ${dot('sinem')} ${x.s}</small></li>`;
+  const past = G.past || [], pn = past.reduce((a, p) => a + p.played, 0), ps = past.reduce((a, p) => a + p.sum, 0);
+  return `<h3>Bütün sorular bitti 🎉</h3><p class="g-lead">Birlikte ${n} soru cevapladınız.</p>
+    <div class="g-result"><b>%${u}</b><span>ortalama uyum</span></div>
+    <p class="g-verdict"><strong>${t1}</strong> ${t2}</p>
+    ${topics.length ? `<div class="s-box"><h4>Konu konu ibreleriniz</h4>${topics.map((x, i) => `<div class="s-topic"><p><span>${esc(x.T.icon)} ${esc(x.T.name)}</span><b>%${x.u} uyum</b></p>
+      <div class="s-track" style="--i:${i}"><i style="left:${x.k}%;background:${COL.kagan}" title="Kağan"></i><i style="left:${x.s}%;background:${COL.sinem}" title="Sinem"></i></div>
+      <p class="s-ends"><span>${esc(x.T.sol)}</span><span>${esc(x.T.sag)}</span></p></div>`).join('')}
+      <p class="s-note">${dot('kagan')} Kağan &nbsp; ${dot('sinem')} Sinem · noktalar ortalamanız</p></div>` : ''}
+    ${far.length ? `<div class="s-box"><h4>En ayrı düştüğünüz sorular</h4><ul>${far.map(li).join('')}</ul></div>` : ''}
+    ${near.length ? `<div class="s-box"><h4>En uyumlu olduğunuz sorular</h4><ul>${near.map(li).join('')}</ul></div>` : ''}
+    ${!isNew && log.length < n ? `<p class="g-small">${log.length ? `Döküm son ${log.length} cevaptan; daha` : 'Konu dökümü yok: daha'} önceki cevaplarınız tek tek kaydedilmemişti.</p>` : ''}
+    ${pn ? `<p class="g-small">Önceki sorularda: ${pn} tur, ortalama uyum %${Math.round(ps / pn)}.</p>` : ''}
+    <button class="g-btn big" data-act="${isNew ? 'next' : 'again'}">${isNew ? 'Yeni sorular geldi, başla' : 'Baştan oyna'}</button>`;
 }
 
 panel.addEventListener('click', e => {
@@ -254,9 +284,10 @@ panel.addEventListener('click', e => {
     await loadQuestions();
     await F.runTransaction(db, async tx => {
       const d = (await tx.get(ref)).data();
-      if (d && d.phase === 'reveal') tx.update(ref, newRound(d));
+      if (d && (d.phase === 'reveal' || (d.phase === 'done' && d.qset !== QSET))) tx.update(ref, newRound(d));
     });
   });
+  if (a === 'again' && confirm('Aynı soruları baştan oynayalım mı? Bu oyunun sonucu özet olarak saklanır.')) act(() => F.setDoc(ref, { ...fresh(), qset: QSET, log: {}, past: archive(G) }));
   if (a === 'reset' && confirm('Oyunu sıfırlayalım mı? Puanlar ve sorular baştan başlar.')) act(() => F.setDoc(ref, fresh()));
 });
 
@@ -461,7 +492,7 @@ function flash(text) {
 /* ---------------- aç / kapat ---------------- */
 addEventListener('part3:open', async () => {
   isOpen = true;
-  root.classList.add('open');
+  root.classList.add('open'); root.classList.remove('ended');
   root.setAttribute('aria-hidden', 'false');
   document.body.classList.add('in-game');
   sizeDial();
