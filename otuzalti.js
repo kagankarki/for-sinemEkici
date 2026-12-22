@@ -189,15 +189,41 @@ const letter = (i, who, delay) => {
 };
 const qHead = i => `<p class="k-no">${PERDE[(i / 12) | 0].ad} · ${i + 1}/${N}</p><h2 class="k-q">${words(Q[i].s)}</h2>`;
 
+// Giriş ekranında ve üstteki "kurallar" düğmesinde aynı metin görünür.
+const INFO = `<section class="k-info"><h3>Nasıl oynanır?</h3>
+  <ol class="k-steps">
+    <li><b>İkiniz de aynı anda girin.</b> Yan yana, telefonda ya da görüntülü konuşurken oynayın. Bir buçuk saat kadar ayırın.</li>
+    <li><b>Aynı soruyu ikiniz de cevaplayın.</b> Yazıp “Mühürle”ye basın. Sesli anlatmak isterseniz “sesli anlattım”a dokunun.</li>
+    <li><b>Zarflar birlikte açılır.</b> İkiniz de mühürlemeden kimse kimsenin cevabını göremez.</li>
+    <li><b>Cevapları konuşun.</b> Asıl oyun burada. “Neden?” diye sorun, sevdiğiniz cevaba ♥ bırakın.</li>
+    <li><b>Hazır olunca ilerleyin.</b> Sonraki soru ikiniz de basınca gelir ve gökyüzünde bir yıldız yanar.</li>
+    <li><b>Finalde dört dakika göz göze bakın.</b> Hiç konuşmadan.</li>
+  </ol></section>
+  <section class="k-info"><h3>Kurallar</h3>
+  <ul class="k-rules">
+    <li><b>Dürüst olun.</b> Güzel görünen cevabı değil, gerçek olanı yazın.</li>
+    <li><b>Sırayla gidin.</b> Sorular bilerek kolaydan zora diziliyor.</li>
+    <li><b>Yargılamak yok.</b> Burada söylenen, sonraki kavgada kullanılmaz.</li>
+    <li><b>Zorlamak yok.</b> Ağır gelen soruyu “bunu pas geç” ile atlayın, nedenini sormayın.</li>
+    <li><b>Acele yok.</b> İstediğiniz yerde bırakın, kaldığınız yerden devam edersiniz.</li>
+  </ul></section>
+  <section class="k-info"><h3>Deneyin sonunda ne olmuş?</h3>
+  <p>1997’de yayımlanan deneyde birbirini tanımayan çiftlerin bir kısmı bu soruları, bir kısmı havadan sudan soruları 45 dakika boyunca konuştu.</p>
+  <ul class="k-rules">
+    <li><b>Soruları konuşanlar daha fazla yakınlaştı.</b> 45 dakika sonra hissettikleri yakınlık, başka insanların en yakın ilişkilerinde hissettiği ortalama yakınlığa ulaştı.</li>
+    <li><b>Aynı fikirde olmak gerekmedi.</b> Önemli konularda farklı düşünen, hatta deneyin işe yarayacağına inanmayan çiftler de yakınlaştı.</li>
+    <li><b>Evlenen bir çift gerçekten var.</b> Ama 1997’den değil, soruların 1991’deki daha romantik ilk hâlini deneyenlerden.</li>
+    <li><b>Amaç âşık etmek değildi.</b> Araştırmacılar soruları yakınlık kurmak için hazırladı. “Âşık eden 36 soru” ününü 2015’te bir gazete yazısı yaydı.</li>
+    <li><b>Birlikte olanlarda da işe yarıyor.</b> İki çiftin birlikte denediği çalışmalarda, çiftlerin kendi aralarındaki yakınlık ve tutku da arttı.</li>
+  </ul>
+  <p class="k-src">Kaynak: Aron ve ark., 1997, Personality and Social Psychology Bulletin; Greater Good in Action (UC Berkeley); Scientific American. Sorular burada size göre yeniden yazıldı.</p></section>`;
+
 const VIEW = {
   bekle: () => '<p class="k-soft">gökyüzü açılıyor…</p>',
   kim: () => `<h2 class="k-title">Sen kimsin?</h2><div class="k-row"><button class="k-btn ghost" data-act="me-kagan">Kağan</button><button class="k-btn ghost" data-act="me-sinem">Sinem</button></div>`,
   giris: () => `<h2 class="k-title">36 Soru</h2>
-    <p class="k-lead">1997’de bir psikolog, iki yabancıyı 36 soruyla birbirine yakınlaştırmayı denedi. Siz yabancı değilsiniz, o yüzden daha da derine ineceksiniz.</p>
-    <ul class="k-rules"><li><b>Aynı soru, iki zarf.</b> İkiniz de cevabınızı yazıp mühürlersiniz, zarflar birlikte açılır.</li>
-      <li><b>Her soru bir yıldız.</b> 36 yıldız bir araya gelince ne çizdiğini göreceksiniz.</li>
-      <li><b>Acele yok.</b> İstediğiniz yerde bırakın, kaldığınız yerden devam edersiniz. Yan yanaysanız sesli de anlatabilirsiniz.</li></ul>
-    ${goBtn('Başlayalım')}<p class="k-small"><button class="k-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`,
+    <p class="k-lead">Psikolog Arthur Aron ve ekibi, birbirini hiç tanımayan insanları 36 soruyla yakınlaştırmayı denedi. Siz yabancı değilsiniz, o yüzden daha da derine ineceksiniz.</p>
+    ${INFO}${goBtn('Başlayalım')}<p class="k-small"><button class="k-link" data-act="swap">ben ${NAMES[other(me)]}’ım</button></p>`,
   perde: () => { const p = step().p; return `<p class="k-no">${['Birinci', 'İkinci', 'Üçüncü'][p]} perde</p><h2 class="k-title big">${PERDE[p].ad}</h2><p class="k-lead">${PERDE[p].alt}</p>${goBtn(p ? 'Devam edelim' : 'İlk soruya geç')}`; },
   yaz: () => {
     const { i } = step(), q = Q[i];
@@ -215,6 +241,7 @@ const VIEW = {
   acik: () => { const { i } = step(); return `${qHead(i)}<div class="k-letters">${letter(i, 'kagan', 0.25)}${letter(i, 'sinem', 0.7)}</div>${goBtn(i === N - 1 ? 'Son bir şey kaldı' : i % 12 === 11 ? 'Perdeyi kapat' : 'Sonraki yıldız')}`; },
   goz: () => `<p class="k-no">Son adım</p><h2 class="k-title">Dört dakika göz göze</h2>
     <p class="k-lead">Karşı karşıya geçin ya da görüntülü arayın. Hiç konuşmadan, dört dakika boyunca sadece birbirinizin gözlerine bakın. İlk dakika garip gelir, sonrası gelmez.</p>
+    <p class="k-small">Bu adım deneyin soru listesinde yok, sorular ünlenince geleneğe dönüştü.</p>
     <div class="k-gaze" id="kGaze"><i class="kagan"></i><i class="sinem"></i><b id="kClock">4:00</b></div>
     <div id="kGazeBtns"><button class="k-btn" data-act="gaze">Hazırım</button></div><p class="k-wait" id="kWait"></p>
     <p class="k-small"><button class="k-link" data-act="go" data-label="bunu tamamladık, bitir">bunu tamamladık, bitir</button></p>`,
@@ -419,6 +446,12 @@ function toggleMap(on) {
   const v = root.classList.toggle('map', on);
   $('#kMap').textContent = v ? 'soruya dön' : 'gökyüzü';
 }
+$('#kInfo').addEventListener('click', () => {
+  memI = -1;
+  mem.innerHTML = `<div class="k-sheet" role="dialog" aria-modal="true" aria-label="Kurallar"><button type="button" class="k-x" data-m="x" aria-label="Kapat">×</button>${INFO}</div>`;
+  mem.hidden = false;
+  $('.k-x', mem).focus?.();
+});
 $('#kMap').addEventListener('click', () => toggleMap());
 
 /* ---------------- olaylar ---------------- */
