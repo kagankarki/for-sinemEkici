@@ -7,7 +7,8 @@
 //  Sorular: ibre-sorular.csv · Oyun durumu: Firestore → game/room (+ chat)
 // =====================================================
 
-import { createTyping, fitKeyboard } from './typing.js?v=10';
+import { createTyping, fitKeyboard } from './typing.js?v=11';
+import { createReactions } from './reactions.js?v=11';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const QURL = 'ibre-sorular.csv';
@@ -392,12 +393,13 @@ function renderChat(snap) {
   seen = new Set(msgs.map(m => m.id));
   if (theirNew) { sfx().crackle?.(); if (!chatVisible()) { unread += theirNew; showUnread(); } }
   msgsEl.innerHTML = msgs.length ? msgs.map(m => `
-    <div class="g-msg ${m.from === me ? 'me' : 'them'}" id="m-${esc(m.id)}">
+    <div class="g-msg ${m.from === me ? 'me' : 'them'}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}">
       ${m.reply ? `<button type="button" class="g-quote" data-jump="${esc(m.reply.id)}"><b>${esc(NAMES[m.reply.from] || '')}</b>${esc(m.reply.text)}</button>` : ''}
       <p>${esc(m.text)}</p>
-      <span class="g-meta">${esc(NAMES[m.from] || '?')} · ${hhmm(m.at)}<button type="button" class="g-rep" data-rep="${esc(m.id)}">↩ yanıtla</button></span>
+      <span class="g-meta">${esc(NAMES[m.from] || '?')} · ${hhmm(m.at)}<button type="button" class="g-rep" data-rep="${esc(m.id)}">↩ yanıtla</button></span>${reactions.html(m)}
     </div>`).join('') : '<p class="g-empty">Henüz mesaj yok. İlk sen yaz 💬</p>';
   typing.attach();
+  reactions.rendered(msgs);
   if (nearBottom || mineNew) msgsEl.scrollTop = msgsEl.scrollHeight;
 }
 function showUnread() { const b = $('#gUnread'); b.textContent = unread; b.hidden = !unread; }
@@ -430,6 +432,10 @@ $('#gCompose').addEventListener('submit', e => {
     .catch(() => { input.value = text; flash('Mesaj gönderilemedi.'); });
 });
 const typing = createTyping({ input, list: msgsEl, el: $('#gTyping'), toggle: $('#gChatToggle'), names: NAMES, me: () => me, other });
+const reactions = createReactions({
+  list: msgsEl, names: NAMES, me: () => me,
+  save: (id, emoji) => F.updateDoc(F.doc(chatCol, id), { [`reactions.${me}`]: emoji || F.deleteField() }).catch(() => flash('Emoji gönderilemedi.')),
+});
 fitKeyboard({ chat: chatEl, list: msgsEl, form: $('#gCompose') });
 function updateCompose() {
   input.disabled = !me;
@@ -483,7 +489,7 @@ $('#gBack').addEventListener('click', () => {
   isOpen = false;
   if (G && me && G.phase === 'lobby' && G.players?.[me]?.ready) F.updateDoc(ref, { [`players.${me}.ready`]: false }).catch(() => {});
   unsubRoom?.(); unsubChat?.(); unsubRoom = unsubChat = null;
-  typing.stop();
+  typing.stop(); reactions.close();
   G = null; prevPhase = null; setChat(false); clearReply();
   root.classList.remove('open');
   root.setAttribute('aria-hidden', 'true');

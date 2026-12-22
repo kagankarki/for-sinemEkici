@@ -623,7 +623,7 @@ html { -webkit-text-size-adjust: 100%; }
 @keyframes chNeedle { 0%, 100% { transform: rotate(-55deg); } 50% { transform: rotate(40deg); } }
 
 /* ============ III · İBRE (açık, sade tema) ============ */
-#game, #okgame {
+#game, #okgame, #liste {
   --g-bg: #faf7f5; --g-ink: #2a2024; --g-soft: #7a6b70; --g-line: #ece4e6; --g-card: #ffffff;
   --g-wine: #8e1b36; --g-blue: #2f6690; --g-rose: #c0304f;
   position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column;
@@ -631,18 +631,18 @@ html { -webkit-text-size-adjust: 100%; }
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s;
 }
-#game.open, #okgame.open { opacity: 1; visibility: visible; transition: opacity .6s; }
+#game.open, #okgame.open, #liste.open { opacity: 1; visibility: visible; transition: opacity .6s; }
 .g-head {
   display: flex; align-items: center; gap: .7rem; padding: 14px 4vw; flex: 0 0 auto;
   background: rgba(255, 255, 255, .85); border-bottom: 1px solid var(--g-line);
 }
-#game .w-back, #okgame .w-back {
+#game .w-back, #okgame .w-back, #liste .w-back {
   font: inherit; font-size: .9rem; letter-spacing: 0; text-transform: none; margin-right: .3rem; color: var(--g-ink);
   background: #fff; border: 1px solid var(--g-line); padding: .45em 1em; border-radius: 100px; cursor: pointer;
 }
-#game .w-back:hover, #okgame .w-back:hover { border-color: #d6c9cd; }
-#game .w-ch, #okgame .w-ch { font-family: 'Cinzel', serif; color: var(--g-wine); font-size: .95rem; }
-#game .w-title, #okgame .w-title { font-family: 'Cinzel', serif; letter-spacing: .2em; font-size: .95rem; }
+#game .w-back:hover, #okgame .w-back:hover, #liste .w-back:hover { border-color: #d6c9cd; }
+#game .w-ch, #okgame .w-ch, #liste .w-ch { font-family: 'Cinzel', serif; color: var(--g-wine); font-size: .95rem; }
+#game .w-title, #okgame .w-title, #liste .w-title { font-family: 'Cinzel', serif; letter-spacing: .2em; font-size: .95rem; }
 .g-score { margin-left: auto; font-size: .85rem; color: var(--g-soft); }
 .g-chat-toggle { display: none; }
 .g-wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; }
@@ -749,7 +749,7 @@ html { -webkit-text-size-adjust: 100%; }
 }
 .g-compose input:focus { border-color: #d6c9cd; background: #fff; }
 .g-compose button { font: inherit; font-weight: 600; font-size: .88rem; color: #fff; cursor: pointer; border: none; border-radius: 100px; padding: 0 1.1rem; background: var(--g-wine); }
-#game .w-toast, #okgame .w-toast { background: var(--g-ink); color: #fff; border: none; }
+#game .w-toast, #okgame .w-toast, #liste .w-toast { background: var(--g-ink); color: #fff; border: none; }
 
 @media (max-width: 900px) {
   .ch-cards { gap: 1.6vh; }
@@ -872,4 +872,100 @@ html { -webkit-text-size-adjust: 100%; }
   .o-main { padding: 3vh 5vw 12vh; }
   .o-card { padding: 1.2rem 1.2rem 1rem; }
   .o-pick b { font-size: 1.7rem; }
+}
+
+/* ============ SOHBETTE EMOJİ BIRAKMA ============ */
+.g-msg { position: relative; }
+.g-msg:has(.g-reacts) { margin-bottom: .85rem; }
+.g-msg.held { box-shadow: 0 0 0 3px rgba(142, 27, 54, .22); }
+.g-reacts { position: absolute; bottom: -.95rem; left: .5rem; display: flex; gap: .25rem; }
+.g-msg.me .g-reacts { left: auto; right: .5rem; }
+.g-reacts button {
+  display: flex; align-items: center; gap: .2rem; font: inherit; font-size: .9rem; line-height: 1; padding: .22rem .42rem; cursor: pointer;
+  color: var(--g-ink); background: #fff; border: 1px solid var(--g-line); border-radius: 100px; box-shadow: 0 2px 6px rgba(80, 40, 50, .1);
+}
+.g-reacts button.mine { border-color: #dba7b3; }
+.g-reacts b { font-size: .74rem; font-weight: 600; }
+.g-reacts.pop button { animation: gReact .4s both cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes gReact { from { opacity: 0; transform: scale(.2); } }
+.g-picker {
+  position: fixed; z-index: 8; display: flex; gap: .1rem; padding: .3rem .4rem; background: #fff; border: 1px solid var(--g-line);
+  border-radius: 100px; box-shadow: 0 10px 34px rgba(60, 25, 35, .2); animation: gBubble .2s both var(--ease);
+}
+.g-picker button {
+  width: 42px; height: 42px; font-size: 1.45rem; line-height: 1; padding: 0; background: none; border: none; border-radius: 50%; cursor: pointer;
+  transition: transform .15s, background .15s; animation: gReact .32s calc(var(--i) * 25ms) both cubic-bezier(.2, 1.4, .4, 1);
+}
+.g-picker button:hover { transform: scale(1.18); }
+.g-picker button.on { background: #fbeef1; }
+@media (pointer: coarse) { .g-msg[data-mid] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; } }
+
+/* ============ V · TAM LİSTE (boş A4 kağıt) ============ */
+#liste { background: #efe9e6; }
+.l-desk { flex: 1; min-height: 0; overflow-y: auto; padding: 4vh 16px 14vh; }
+.l-paper {
+  width: min(100%, 794px); aspect-ratio: 210 / 297; margin: 0 auto; padding: clamp(1.6rem, 8%, 4.4rem) clamp(1.1rem, 8%, 4.4rem);
+  background: #fff; color: #2b2430; border-radius: 2px; cursor: text;
+  box-shadow: 0 1px 2px rgba(60, 35, 40, .12), 0 18px 50px rgba(60, 35, 40, .14);
+}
+#liste.open .l-paper { animation: lPaper .9s both cubic-bezier(.2, .9, .25, 1); }
+@keyframes lPaper { from { opacity: 0; transform: translateY(60vh) rotate(-5deg); } }
+.l-paper h2 { font-family: 'Caveat', cursive; font-weight: 700; font-size: clamp(1.9rem, 5.4vw, 2.9rem); line-height: 1.1; text-align: center; margin: 0 0 1.6rem; cursor: default; }
+#lItems { list-style: none; margin: 0; padding: 0; counter-reset: madde; }
+.l-item {
+  counter-increment: madde; position: relative; display: flex; align-items: flex-start; overflow: hidden;
+  animation: lInk .45s calc(var(--n, 0) * 55ms) both var(--ease);
+}
+@keyframes lInk { from { opacity: 0; transform: translateX(-14px); } }
+.l-item::before, .l-item textarea, .l-wait, .l-add { font-family: 'Caveat', cursive; font-weight: 500; font-size: clamp(1.45rem, 3.4vw, 1.75rem); line-height: 1.35; }
+.l-item::before { content: counter(madde) '.'; flex: 0 0 1.9em; text-align: right; padding: .12em .4em .12em 0; color: #b3a6aa; transition: color .25s; }
+.l-item:focus-within::before { color: var(--g-wine); }
+.l-item textarea {
+  flex: 1; min-width: 0; display: block; resize: none; overflow: hidden; border: none; outline: none; background: none; color: inherit;
+  padding: .12em 0; margin: 0; caret-color: var(--g-wine); border-radius: 0;
+}
+.l-item textarea::placeholder { color: #c3b8bb; opacity: 1; }
+.l-del {
+  flex: 0 0 36px; height: 40px; font: 400 1.35rem/1 system-ui, sans-serif; color: #b3a6aa; background: none; border: none; cursor: pointer; opacity: 0;
+  transition: opacity .2s, color .2s;
+}
+.l-item:hover .l-del, .l-item:focus-within .l-del, .l-del:focus-visible { opacity: 1; }
+.l-del:hover { color: var(--g-rose); }
+.l-item.out { animation: none; pointer-events: none; opacity: 0; height: 0 !important; transform: translateX(30px) rotate(1.5deg); transition: opacity .25s, transform .4s var(--ease), height .35s .06s var(--ease); }
+.l-wait { color: #b3a6aa; text-align: center; padding: 1rem 0; }
+.l-add { display: block; margin: .5rem 0 0; padding: .3rem 0 .3rem 1.9em; color: #b3a6aa; background: none; border: none; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .4s, color .2s; }
+.l-paper.ready .l-add { opacity: 1; pointer-events: auto; }
+.l-add:hover { color: var(--g-wine); }
+#lToast.show { pointer-events: auto; }
+#lToast button { font: inherit; font-weight: 600; color: #ffc2cf; background: none; border: none; margin-left: .6em; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* bölüm seçimi: 5 kart */
+.ch-card { width: min(17vw, 270px); padding: 2rem .8rem; }
+.ch-cards { gap: 1.3vw; }
+.ch-title { font-size: clamp(.95rem, 1.35vw, 1.4rem); letter-spacing: .12em; text-align: center; }
+.ch-card[data-part="5"]::before { background-image: linear-gradient(to top, rgba(7, 2, 5, .96) 22%, rgba(7, 2, 5, .1)), radial-gradient(ellipse at 50% 38%, rgba(243, 230, 223, .32), transparent 60%); }
+.ch-card[data-part="5"]::after {      /* küçük A4 */
+  content: ''; position: absolute; left: 50%; top: 14%; width: 78px; height: 110px; margin-left: -39px; z-index: 1; border-radius: 2px;
+  background: repeating-linear-gradient(to bottom, transparent 0 13px, #d9ccd0 13px 14px) 12px 14px / 54px 76px no-repeat, #fff;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .45); transform: rotate(-5deg); transition: transform .6s var(--ease);
+}
+.ch-card[data-part="5"]:hover::after { transform: rotate(0) translateY(-5px); }
+
+@media (max-width: 1300px) {
+  .ch-card[data-part="4"]::after, .ch-card[data-part="4"] .ch-sub::before { font-size: 1.1rem; border-width: 2px; }
+  .ch-card[data-part="4"]::after { left: 12%; }
+  .ch-card[data-part="4"] .ch-sub::before { right: 10%; }
+}
+@media (max-width: 900px) {
+  #chooser { justify-content: flex-start; overflow-y: auto; padding: 3vh 6vw calc(80px + env(safe-area-inset-bottom)); }
+  .ch-cards { width: 100%; flex: 0 0 auto; margin: auto 0; gap: 1.4vh; }
+  .ch-card { width: 86vw; height: max(14.5vh, 128px); padding: .8rem; }
+  .ch-title { font-size: 1.15rem; }
+  .ch-card[data-part="5"]::after { top: 7%; width: 30px; height: 42px; margin-left: -15px; background: repeating-linear-gradient(to bottom, transparent 0 6px, #d9ccd0 6px 7px) 5px 5px / 20px 30px no-repeat, #fff; }
+  .l-desk { padding: 14px 10px 40vh; }                     /* klavye açıkken son satır da görünsün */
+  .l-del { opacity: .55; }
+  .g-picker button { width: 40px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #liste.open .l-paper, .l-item, .g-picker, .g-picker button, .g-reacts.pop button { animation: none; }
 }

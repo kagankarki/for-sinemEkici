@@ -7,8 +7,8 @@
   <title>Siyah Gül</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Pinyon+Script&family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Pinyon+Script&family=Caveat:wght@500;700&family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body class="splashing">
 
@@ -39,7 +39,7 @@
 
   <!-- ============ BÖLÜM SEÇİMİ ============ -->
   <div id="chooser" aria-hidden="true">
-    <p class="ch-kicker">dört bölüm, tek hikâye</p>
+    <p class="ch-kicker">beş bölüm, tek hikâye</p>
     <div class="ch-cards">
       <button class="ch-card" data-part="1">
         <span class="ch-num">I</span>
@@ -60,6 +60,11 @@
         <span class="ch-num">IV</span>
         <span class="ch-title">Ok mu Nok mu</span>
         <span class="ch-sub">100 zor soru · çevrimiçi</span>
+      </button>
+      <button class="ch-card" data-part="5">
+        <span class="ch-num">V</span>
+        <span class="ch-title">Tam Liste</span>
+        <span class="ch-sub">Kağan’da sevmediğin her şey</span>
       </button>
     </div>
   </div>
@@ -117,6 +122,23 @@
       </aside>
     </div>
     <div class="w-toast" id="oToast" role="status"></div>
+  </section>
+
+  <!-- ============ V · TAM LİSTE (boş A4 kağıt) ============ -->
+  <section id="liste" aria-hidden="true">
+    <header class="g-head">
+      <button class="w-back" type="button" id="lBack">← geri</button>
+      <span class="w-ch">V</span><span class="w-title">Tam Liste</span>
+      <span class="g-score" id="lStatus" role="status"></span>
+    </header>
+    <div class="l-desk">
+      <div class="l-paper" id="lPaper">
+        <h2>Kağan’da Sevmediğin Tam Liste</h2>
+        <ol id="lItems"></ol>
+        <button type="button" class="l-add" id="lAdd">+ madde ekle</button>
+      </div>
+    </div>
+    <div class="w-toast" id="lToast" role="status"></div>
   </section>
 
   <!-- ============ II · 12 DİLEK ============ -->
@@ -227,10 +249,11 @@
 
   </main>
 
-  <script src="script.js?v=10"></script>
-  <script src="firebase-config.js?v=10"></script>
-  <script type="module" src="wishes.js?v=10"></script>
-  <script type="module" src="game.js?v=10"></script>
-  <script type="module" src="okgame.js?v=10"></script>
+  <script src="script.js?v=11"></script>
+  <script src="firebase-config.js?v=11"></script>
+  <script type="module" src="wishes.js?v=11"></script>
+  <script type="module" src="game.js?v=11"></script>
+  <script type="module" src="okgame.js?v=11"></script>
+  <script type="module" src="liste.js?v=11"></script>
 </body>
 </html>
